@@ -1,0 +1,11 @@
+# Build artifacts
+/build/
+/build-*/
+/cmake-build-*/
+compile_commands.json
+
+# macOS
+.DS_Store
+
+# Generated output
+/output/
