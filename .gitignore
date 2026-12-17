@@ -7,5 +7,8 @@ compile_commands.json
 # macOS
 .DS_Store
 
+# Language server cache
+/.cache/
+
 # Generated output
 /output/
