@@ -63,7 +63,7 @@ void shift_rb_channels(Image &image, int offset) {
       const auto blue_index = (row + blue_x) * Image::channels;
 
       data[index] = source[red_index];
-      data[index + 2] = source[red_index + 2];
+      data[index + 2] = source[blue_index + 2];
     }
   }
 }
