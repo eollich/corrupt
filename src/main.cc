@@ -4,8 +4,8 @@
 #include <iostream>
 
 int main(int argc, char **argv) {
-  if (argc != 2) {
-    std::cerr << "Usage: corrupt <input>\n";
+  if (argc != 3) {
+    std::cerr << "Usage: corrupt <input> <output>\n";
     return 1;
   }
 
@@ -16,6 +16,10 @@ int main(int argc, char **argv) {
     std::cout << "Height: " << image.height() << '\n';
     std::cout << "Channels: " << corrupt::Image::channels << '\n';
     std::cout << "Bytes: " << image.data().size() << '\n';
+
+    image.save_png(argv[2]);
+
+    std::cout << "Saved image: " << argv[2] << '\n';
 
   } catch (const std::exception &e) {
     std::cerr << e.what() << '\n';

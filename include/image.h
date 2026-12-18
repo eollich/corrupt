@@ -9,6 +9,7 @@ namespace corrupt {
 class Image {
 public:
   static Image load(const std::string &path);
+  void save_png(const std::string &path) const;
 
   int width() const noexcept;
   int height() const noexcept;

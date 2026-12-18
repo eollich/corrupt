@@ -1,6 +1,7 @@
 #include "image.h"
 
 #include <stb/stb_image.h>
+#include <stb/stb_image_write.h>
 
 #include <cstddef>
 #include <memory>
@@ -26,6 +27,13 @@ Image Image::load(const std::string &path) {
 
   return Image(width, height,
                std::vector<std::uint8_t>(pixels.get(), pixels.get() + size));
+}
+
+void Image::save_png(const std::string &path) const {
+  if (!stbi_write_png(path.c_str(), width_, height_, channels, data_.data(),
+                      width_ * channels)) {
+    throw std::runtime_error("Failed to save image " + path);
+  }
 }
 
 int Image::width() const noexcept { return width_; }
