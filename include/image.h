@@ -18,6 +18,7 @@ public:
   const std::vector<std::uint8_t> &data() const noexcept;
 
   static constexpr int channels = 4;
+  static constexpr int color_channels = 3;
 
 private:
   int width_;

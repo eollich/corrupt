@@ -10,9 +10,9 @@ void invert(Image &image) {
   auto &data = image.data();
 
   for (std::size_t i = 0; i < data.size(); i += Image::channels) {
-    data[i] = 255 - data[i];
-    data[i + 1] = 255 - data[i + 1];
-    data[i + 2] = 255 - data[i + 2];
+    for (int channel = 0; channel < Image::color_channels; ++channel) {
+      data[i + channel] = 255 - data[i + channel];
+    }
   }
 }
 
@@ -28,7 +28,7 @@ void flip_bits(Image &image, double probability, std::uint32_t seed) {
   auto &data = image.data();
 
   for (std::size_t i = 0; i < data.size(); i += Image::channels) {
-    for (int channel = 0; channel < 3; ++channel) {
+    for (int channel = 0; channel < Image::color_channels; ++channel) {
       for (int bit = 0; bit < 8; ++bit) {
         if (flip(rng)) {
           data[i + channel] ^= (1 << bit);
