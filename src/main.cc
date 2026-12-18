@@ -18,7 +18,7 @@ int main(int argc, char **argv) {
     std::cout << "Channels: " << corrupt::Image::channels << '\n';
     std::cout << "Bytes: " << image.data().size() << '\n';
 
-    corrupt::flip_bits(image, 0.05, 58);
+    corrupt::shift_rb_channels(image, 20);
 
     image.save_png(argv[2]);
 
