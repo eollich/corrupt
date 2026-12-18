@@ -18,7 +18,8 @@ int main(int argc, char **argv) {
     std::cout << "Channels: " << corrupt::Image::channels << '\n';
     std::cout << "Bytes: " << image.data().size() << '\n';
 
-    corrupt::shift_rb_channels(image, 20);
+    corrupt::shift_scanlines(image, 0.25, 150, 20, 42,
+                             corrupt::ScanlineDirection::Horizontal);
 
     image.save_png(argv[2]);
 

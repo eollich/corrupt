@@ -2,11 +2,16 @@
 
 namespace corrupt {
 
+enum class ScanlineDirection { Horizontal, Vertical, Both };
+
 void invert(Image &image);
 
 void flip_bits(Image &image, double probability, std::uint32_t seed);
 
 void shift_rb_channels(Image &image, int offset);
 
-} // namespace corrupt
+void shift_scanlines(Image &image, double probability, int max_offset,
+                     int thickness, std::uint32_t seed,
+                     ScanlineDirection direction);
 
+} // namespace corrupt
