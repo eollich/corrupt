@@ -1,6 +1,27 @@
+#include "image.h"
+
+#include <exception>
 #include <iostream>
 
-int main() {
+int main(int argc, char **argv) {
+  if (argc != 2) {
+    std::cerr << "Usage: corrupt <input>\n";
+    return 1;
+  }
+
+  try {
+    const auto image = corrupt::Image::load(argv[1]);
+
+    std::cout << "Width: " << image.width() << '\n';
+    std::cout << "Height: " << image.height() << '\n';
+    std::cout << "Channels: " << corrupt::Image::channels << '\n';
+    std::cout << "Bytes: " << image.data().size() << '\n';
+
+  } catch (const std::exception &e) {
+    std::cerr << e.what() << '\n';
+    return 1;
+  }
+
   std::cout << "CORRUPT\n";
   return 0;
 }

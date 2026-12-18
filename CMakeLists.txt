@@ -12,6 +12,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 add_executable(corrupt
   src/main.cc
   src/stb.cc
+  src/image.cc
 )
 
 target_compile_features(corrupt PRIVATE cxx_std_20)
