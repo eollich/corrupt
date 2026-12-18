@@ -1,3 +1,4 @@
+#include "effects.h"
 #include "image.h"
 
 #include <exception>
@@ -10,12 +11,14 @@ int main(int argc, char **argv) {
   }
 
   try {
-    const auto image = corrupt::Image::load(argv[1]);
+    auto image = corrupt::Image::load(argv[1]);
 
     std::cout << "Width: " << image.width() << '\n';
     std::cout << "Height: " << image.height() << '\n';
     std::cout << "Channels: " << corrupt::Image::channels << '\n';
     std::cout << "Bytes: " << image.data().size() << '\n';
+
+    corrupt::invert(image);
 
     image.save_png(argv[2]);
 
