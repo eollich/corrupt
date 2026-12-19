@@ -14,4 +14,7 @@ void shift_scanlines(Image &image, double probability, int max_offset,
                      int thickness, std::uint32_t seed,
                      ScanlineDirection direction);
 
+void sort_pixels(Image &image, double min_luma, double max_luma, bool ascending,
+                 ScanlineDirection direction);
+
 } // namespace corrupt
