@@ -14,6 +14,7 @@ add_executable(corrupt
   src/stb.cc
   src/image.cc
   src/effects.cc
+  src/pipeline.cc
 )
 
 target_compile_features(corrupt PRIVATE cxx_std_20)

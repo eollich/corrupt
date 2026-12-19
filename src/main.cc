@@ -1,5 +1,6 @@
 #include "effects.h"
 #include "image.h"
+#include "pipeline.h"
 
 #include <exception>
 #include <iostream>
@@ -11,16 +12,22 @@ int main(int argc, char **argv) {
   }
 
   try {
+
     auto image = corrupt::Image::load(argv[1]);
 
-    std::cout << "Width: " << image.width() << '\n';
-    std::cout << "Height: " << image.height() << '\n';
-    std::cout << "Channels: " << corrupt::Image::channels << '\n';
-    std::cout << "Bytes: " << image.data().size() << '\n';
+    const corrupt::Pipeline pipeline = {
+        corrupt::InvertEffect{},
 
-corrupt::sort_pixels(
-    image, 0.0, 255.0, true,
-    corrupt::ScanlineDirection::Vertical);
+        corrupt::ShiftRBEffect{.offset = 25},
+
+        corrupt::ScanlineEffect{.probability = 0.25,
+                                .max_offset = 150,
+                                .thickness = 20,
+                                .seed = 42,
+                                .direction =
+                                    corrupt::ScanlineDirection::Horizontal}};
+
+    corrupt::apply_pipeline(image, pipeline);
 
     image.save_png(argv[2]);
 

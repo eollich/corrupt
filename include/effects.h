@@ -1,3 +1,4 @@
+#pragma once
 #include "image.h"
 
 namespace corrupt {
