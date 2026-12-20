@@ -1,43 +1,33 @@
-#include "effects.h"
+#include "cli.h"
 #include "image.h"
 #include "pipeline.h"
 
 #include <exception>
 #include <iostream>
+#include <string_view>
 
 int main(int argc, char **argv) {
-  if (argc != 3) {
-    std::cerr << "Usage: corrupt <input> <output>\n";
-    return 1;
+
+  if (argc == 1 || (argc == 2 && (std::string_view(argv[1]) == "--help" ||
+                                  std::string_view(argv[1]) == "-h"))) {
+    corrupt::print_usage();
+    return 0;
   }
 
   try {
+    const auto options = corrupt::parse_cli(argc, argv);
 
-    auto image = corrupt::Image::load(argv[1]);
+    auto image = corrupt::Image::load(options.input);
 
-    const corrupt::Pipeline pipeline = {
-        corrupt::InvertEffect{},
+    corrupt::apply_pipeline(image, options.pipeline);
 
-        corrupt::ShiftRBEffect{.offset = 25},
+    image.save_png(options.output);
 
-        corrupt::ScanlineEffect{.probability = 0.25,
-                                .max_offset = 150,
-                                .thickness = 20,
-                                .seed = 42,
-                                .direction =
-                                    corrupt::ScanlineDirection::Horizontal}};
-
-    corrupt::apply_pipeline(image, pipeline);
-
-    image.save_png(argv[2]);
-
-    std::cout << "Saved image: " << argv[2] << '\n';
-
+    std::cout << "Saved image: " << options.output << '\n';
   } catch (const std::exception &e) {
-    std::cerr << e.what() << '\n';
+    std::cerr << "Error " << e.what() << '\n';
     return 1;
   }
 
-  std::cout << "CORRUPT\n";
   return 0;
 }
