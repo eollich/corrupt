@@ -9,6 +9,9 @@ namespace corrupt {
 class Image {
 public:
   static Image load(const std::string &path);
+
+  static Image create(int width, int height, std::vector<std::uint8_t> data);
+
   void save_png(const std::string &path) const;
 
   int width() const noexcept;
