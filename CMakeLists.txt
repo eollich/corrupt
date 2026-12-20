@@ -61,6 +61,8 @@ if(BUILD_TESTING)
     tests/image_test.cc
     tests/effects_test.cc
     tests/pipeline_test.cc
+    tests/cli_test.cc
+    src/cli.cc
   )
 
   set_target_properties(corrupt_tests PROPERTIES
