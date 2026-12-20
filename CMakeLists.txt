@@ -42,3 +42,37 @@ set_target_properties(corrupt PROPERTIES
 target_link_libraries(corrupt PRIVATE
   corrupt_core
 )
+
+include(CTest)
+
+if(BUILD_TESTING)
+  include(FetchContent)
+
+  FetchContent_Declare(
+    Catch2
+    GIT_REPOSITORY https://github.com/catchorg/Catch2.git
+    GIT_TAG v3.16.1
+    GIT_SHALLOW TRUE
+  )
+
+  FetchContent_MakeAvailable(Catch2)
+
+  add_executable(corrupt_tests
+    tests/image_test.cc
+  )
+
+  set_target_properties(corrupt_tests PROPERTIES
+    CXX_EXTENSIONS OFF
+  )
+
+  target_link_libraries(corrupt_tests PRIVATE
+    corrupt_core
+    Catch2::Catch2WithMain
+  )
+
+  list(APPEND CMAKE_MODULE_PATH "${catch2_SOURCE_DIR}/extras")
+
+  include(Catch)
+
+  catch_discover_tests(corrupt_tests)
+endif()
