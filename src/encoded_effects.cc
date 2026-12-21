@@ -171,4 +171,40 @@ void duplicate_blocks(EncodedImage &image, std::size_t block_size,
   }
 }
 
+void delete_blocks(EncodedImage &image, std::size_t block_size,
+                   std::size_t count, std::uint32_t seed,
+                   std::optional<ByteRange> range) {
+  if (block_size == 0) {
+    throw std::invalid_argument("Block size must be greater than zero");
+  }
+
+  auto [begin, end] = resolve_range(image, range);
+
+  if (count == 0) {
+    return;
+  }
+
+  const auto length = end - begin;
+
+  if (count > length / block_size) {
+    throw std::invalid_argument(
+        "Byte range must accommodate all required block deletions");
+  }
+
+  auto &data = image.data();
+
+  std::mt19937 generator(seed);
+
+  for (std::size_t i = 0; i < count; ++i) {
+    std::uniform_int_distribution<std::size_t> position(begin,
+                                                        end - block_size);
+
+    const auto start = position(generator);
+
+    data.erase(data.begin() + start, data.begin() + start + block_size);
+
+    end -= block_size;
+  }
+}
+
 } // namespace corrupt
