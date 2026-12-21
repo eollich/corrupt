@@ -60,6 +60,7 @@ if(BUILD_TESTING)
 
   add_executable(corrupt_tests
     tests/image_test.cc
+    tests/encoded_image_test.cc
     tests/effects_test.cc
     tests/pipeline_test.cc
     tests/cli_test.cc
