@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <random>
 #include <stdexcept>
 #include <vector>
 
@@ -792,13 +793,16 @@ TEST_CASE("Byte replacement leaves data unchanged on validation failure",
 TEST_CASE("Block swapping exchanges two adjacent blocks",
           "[encoded-effects][swap-blocks]") {
   auto image = EncodedImage::create({
-      0x00, 0x11, 0x22,
-      0x33, 0x44, 0x55,
+      0x00,
+      0x11,
+      0x22,
+      0x33,
+      0x44,
+      0x55,
   });
 
   const std::vector<std::uint8_t> expected{
-      0x33, 0x44, 0x55,
-      0x00, 0x11, 0x22,
+      0x33, 0x44, 0x55, 0x00, 0x11, 0x22,
   };
 
   swap_blocks(image, 3, 1, 58);
@@ -809,11 +813,13 @@ TEST_CASE("Block swapping exchanges two adjacent blocks",
 TEST_CASE("Block swapping supports single-byte blocks",
           "[encoded-effects][swap-blocks]") {
   auto image = EncodedImage::create({
-      0xAA, 0xFF,
+      0xAA,
+      0xFF,
   });
 
   const std::vector<std::uint8_t> expected{
-      0xFF, 0xAA,
+      0xFF,
+      0xAA,
   };
 
   swap_blocks(image, 1, 1, 58);
@@ -824,8 +830,7 @@ TEST_CASE("Block swapping supports single-byte blocks",
 TEST_CASE("Swapping the same two blocks twice restores bytes",
           "[encoded-effects][swap-blocks]") {
   const std::vector<std::uint8_t> bytes{
-      0x00, 0x11, 0x22,
-      0x33, 0x44, 0x55,
+      0x00, 0x11, 0x22, 0x33, 0x44, 0x55,
   };
 
   auto image = EncodedImage::create(bytes);
@@ -838,7 +843,10 @@ TEST_CASE("Swapping the same two blocks twice restores bytes",
 TEST_CASE("Block swapping with zero count preserves bytes",
           "[encoded-effects][swap-blocks]") {
   const std::vector<std::uint8_t> bytes{
-      0x00, 0x11, 0x22, 0x33,
+      0x00,
+      0x11,
+      0x22,
+      0x33,
   };
 
   auto image = EncodedImage::create(bytes);
@@ -884,8 +892,7 @@ TEST_CASE("Block swapping produces different output with different seeds",
 
 TEST_CASE("Block swapping preserves buffer size",
           "[encoded-effects][swap-blocks]") {
-  auto image = EncodedImage::create(
-      std::vector<std::uint8_t>(256, 0xAA));
+  auto image = EncodedImage::create(std::vector<std::uint8_t>(256, 0xAA));
 
   const auto size = image.data().size();
 
@@ -971,13 +978,11 @@ TEST_CASE("Block swapping preserves internal block order",
 
   const auto &data = image.data();
 
-  const auto mismatch = std::mismatch(
-      bytes.begin(), bytes.end(), data.begin());
+  const auto mismatch = std::mismatch(bytes.begin(), bytes.end(), data.begin());
 
   REQUIRE(mismatch.first != bytes.end());
 
-  const auto first = static_cast<std::size_t>(
-      mismatch.first - bytes.begin());
+  const auto first = static_cast<std::size_t>(mismatch.first - bytes.begin());
 
   const auto second = static_cast<std::size_t>(data[first]);
 
@@ -986,10 +991,9 @@ TEST_CASE("Block swapping preserves internal block order",
 
   auto expected = bytes;
 
-  std::swap_ranges(
-      expected.begin() + first,
-      expected.begin() + first + block_size,
-      expected.begin() + second);
+  std::swap_ranges(expected.begin() + first,
+                   expected.begin() + first + block_size,
+                   expected.begin() + second);
 
   REQUIRE(data == expected);
 }
@@ -997,17 +1001,18 @@ TEST_CASE("Block swapping preserves internal block order",
 TEST_CASE("Block swapping only modifies bytes within the given range",
           "[encoded-effects][swap-blocks][range]") {
   auto image = EncodedImage::create({
-      0x00, 0x11,
-      0x22, 0x33,
-      0x44, 0x55,
-      0x66, 0x77,
+      0x00,
+      0x11,
+      0x22,
+      0x33,
+      0x44,
+      0x55,
+      0x66,
+      0x77,
   });
 
   const std::vector<std::uint8_t> expected{
-      0x00, 0x11,
-      0x44, 0x55,
-      0x22, 0x33,
-      0x66, 0x77,
+      0x00, 0x11, 0x44, 0x55, 0x22, 0x33, 0x66, 0x77,
   };
 
   swap_blocks(image, 2, 1, 58, ByteRange{2, 6});
@@ -1038,14 +1043,18 @@ TEST_CASE("Repeated block swapping preserves bytes outside the range",
     }
   }
 
-  REQUIRE(byte_frequencies(image.data()) ==
-          byte_frequencies(bytes));
+  REQUIRE(byte_frequencies(image.data()) == byte_frequencies(bytes));
 }
 
 TEST_CASE("Block swapping supports ranges at buffer boundaries",
           "[encoded-effects][swap-blocks][range]") {
   auto image = EncodedImage::create({
-      0x00, 0x11, 0x22, 0x33, 0x44, 0x55,
+      0x00,
+      0x11,
+      0x22,
+      0x33,
+      0x44,
+      0x55,
   });
 
   SECTION("Range at beginning") {
@@ -1082,8 +1091,7 @@ TEST_CASE("Explicit full range is equivalent to default block swap range",
 
   swap_blocks(first, 8, 20, 58);
 
-  swap_blocks(
-      second, 8, 20, 58, ByteRange{0, bytes.size()});
+  swap_blocks(second, 8, 20, 58, ByteRange{0, bytes.size()});
 
   REQUIRE(first.data() == second.data());
 }
@@ -1100,14 +1108,15 @@ TEST_CASE("Block swapping supports odd-length ranges",
 
   REQUIRE(image.data().size() == bytes.size());
   REQUIRE(image.data() != bytes);
-  REQUIRE(byte_frequencies(image.data()) ==
-          byte_frequencies(bytes));
+  REQUIRE(byte_frequencies(image.data()) == byte_frequencies(bytes));
 }
 
 TEST_CASE("Block swapping supports empty ranges with zero count",
           "[encoded-effects][swap-blocks][range]") {
   const std::vector<std::uint8_t> bytes{
-      0x00, 0x11, 0x22,
+      0x00,
+      0x11,
+      0x22,
   };
 
   auto image = EncodedImage::create(bytes);
@@ -1151,48 +1160,45 @@ TEST_CASE("Block swapping supports empty buffers with zero count",
 TEST_CASE("Block swapping rejects zero block size",
           "[encoded-effects][swap-blocks][validation]") {
   auto image = EncodedImage::create({
-      0x00, 0x11, 0x22, 0x33,
+      0x00,
+      0x11,
+      0x22,
+      0x33,
   });
 
-  REQUIRE_THROWS_AS(
-      swap_blocks(image, 0, 1, 58),
-      std::invalid_argument);
+  REQUIRE_THROWS_AS(swap_blocks(image, 0, 1, 58), std::invalid_argument);
 }
 
 TEST_CASE("Block swapping rejects insufficient range capacity",
           "[encoded-effects][swap-blocks][validation]") {
   auto image = EncodedImage::create({
-      0x00, 0x11, 0x22, 0x33,
+      0x00,
+      0x11,
+      0x22,
+      0x33,
   });
 
   SECTION("Block size exceeds half the buffer") {
-    REQUIRE_THROWS_AS(
-        swap_blocks(image, 3, 1, 58),
-        std::invalid_argument);
+    REQUIRE_THROWS_AS(swap_blocks(image, 3, 1, 58), std::invalid_argument);
   }
 
   SECTION("Block size exceeds entire buffer") {
-    REQUIRE_THROWS_AS(
-        swap_blocks(image, 5, 1, 58),
-        std::invalid_argument);
+    REQUIRE_THROWS_AS(swap_blocks(image, 5, 1, 58), std::invalid_argument);
   }
 
   SECTION("Explicit range is too small") {
-    REQUIRE_THROWS_AS(
-        swap_blocks(image, 2, 1, 58, ByteRange{1, 4}),
-        std::invalid_argument);
+    REQUIRE_THROWS_AS(swap_blocks(image, 2, 1, 58, ByteRange{1, 4}),
+                      std::invalid_argument);
   }
 
   SECTION("Empty range") {
-    REQUIRE_THROWS_AS(
-        swap_blocks(image, 1, 1, 58, ByteRange{2, 2}),
-        std::invalid_argument);
+    REQUIRE_THROWS_AS(swap_blocks(image, 1, 1, 58, ByteRange{2, 2}),
+                      std::invalid_argument);
   }
 
   SECTION("Single-byte range") {
-    REQUIRE_THROWS_AS(
-        swap_blocks(image, 1, 1, 58, ByteRange{0, 1}),
-        std::invalid_argument);
+    REQUIRE_THROWS_AS(swap_blocks(image, 1, 1, 58, ByteRange{0, 1}),
+                      std::invalid_argument);
   }
 }
 
@@ -1200,52 +1206,50 @@ TEST_CASE("Block swapping rejects empty buffers with nonzero count",
           "[encoded-effects][swap-blocks][validation]") {
   auto image = EncodedImage::create({});
 
-  REQUIRE_THROWS_AS(
-      swap_blocks(image, 1, 1, 58),
-      std::invalid_argument);
+  REQUIRE_THROWS_AS(swap_blocks(image, 1, 1, 58), std::invalid_argument);
 }
 
 TEST_CASE("Block swapping rejects reversed ranges",
           "[encoded-effects][swap-blocks][validation]") {
   auto image = EncodedImage::create({
-      0x00, 0x11, 0x22, 0x33,
+      0x00,
+      0x11,
+      0x22,
+      0x33,
   });
 
-  REQUIRE_THROWS_AS(
-      swap_blocks(image, 1, 1, 58, ByteRange{3, 1}),
-      std::invalid_argument);
+  REQUIRE_THROWS_AS(swap_blocks(image, 1, 1, 58, ByteRange{3, 1}),
+                    std::invalid_argument);
 }
 
 TEST_CASE("Block swapping rejects out-of-bounds ranges",
           "[encoded-effects][swap-blocks][validation]") {
   auto image = EncodedImage::create({
-      0x00, 0x11, 0x22, 0x33,
+      0x00,
+      0x11,
+      0x22,
+      0x33,
   });
 
   SECTION("End exceeds buffer size") {
-    REQUIRE_THROWS_AS(
-        swap_blocks(image, 1, 1, 58, ByteRange{0, 5}),
-        std::out_of_range);
+    REQUIRE_THROWS_AS(swap_blocks(image, 1, 1, 58, ByteRange{0, 5}),
+                      std::out_of_range);
   }
 
   SECTION("Entire range exceeds buffer size") {
-    REQUIRE_THROWS_AS(
-        swap_blocks(image, 1, 1, 58, ByteRange{5, 7}),
-        std::out_of_range);
+    REQUIRE_THROWS_AS(swap_blocks(image, 1, 1, 58, ByteRange{5, 7}),
+                      std::out_of_range);
   }
 
   SECTION("Empty range exceeds buffer size") {
-    REQUIRE_THROWS_AS(
-        swap_blocks(image, 1, 1, 58, ByteRange{5, 5}),
-        std::out_of_range);
+    REQUIRE_THROWS_AS(swap_blocks(image, 1, 1, 58, ByteRange{5, 5}),
+                      std::out_of_range);
   }
 
   SECTION("Maximum representable range endpoint") {
     REQUIRE_THROWS_AS(
-        swap_blocks(
-            image, 1, 1, 58,
-            ByteRange{
-                0, std::numeric_limits<std::size_t>::max()}),
+        swap_blocks(image, 1, 1, 58,
+                    ByteRange{0, std::numeric_limits<std::size_t>::max()}),
         std::out_of_range);
   }
 }
@@ -1253,57 +1257,57 @@ TEST_CASE("Block swapping rejects out-of-bounds ranges",
 TEST_CASE("Block swapping rejects overflowing block sizes",
           "[encoded-effects][swap-blocks][validation]") {
   auto image = EncodedImage::create({
-      0x00, 0x11, 0x22, 0x33,
+      0x00,
+      0x11,
+      0x22,
+      0x33,
   });
 
   SECTION("Maximum representable block size") {
     REQUIRE_THROWS_AS(
-        swap_blocks(
-            image,
-            std::numeric_limits<std::size_t>::max(),
-            1, 58),
+        swap_blocks(image, std::numeric_limits<std::size_t>::max(), 1, 58),
         std::invalid_argument);
   }
 
   SECTION("Block size whose double would wrap to zero") {
-    const auto block_size =
-        std::numeric_limits<std::size_t>::max() / 2 + 1;
+    const auto block_size = std::numeric_limits<std::size_t>::max() / 2 + 1;
 
-    REQUIRE_THROWS_AS(
-        swap_blocks(image, block_size, 1, 58),
-        std::invalid_argument);
+    REQUIRE_THROWS_AS(swap_blocks(image, block_size, 1, 58),
+                      std::invalid_argument);
   }
 }
 
 TEST_CASE("Block swapping validates arguments before zero count return",
           "[encoded-effects][swap-blocks][validation]") {
   auto image = EncodedImage::create({
-      0x00, 0x11, 0x22, 0x33,
+      0x00,
+      0x11,
+      0x22,
+      0x33,
   });
 
   SECTION("Zero block size") {
-    REQUIRE_THROWS_AS(
-        swap_blocks(image, 0, 0, 58),
-        std::invalid_argument);
+    REQUIRE_THROWS_AS(swap_blocks(image, 0, 0, 58), std::invalid_argument);
   }
 
   SECTION("Reversed range") {
-    REQUIRE_THROWS_AS(
-        swap_blocks(image, 1, 0, 58, ByteRange{3, 1}),
-        std::invalid_argument);
+    REQUIRE_THROWS_AS(swap_blocks(image, 1, 0, 58, ByteRange{3, 1}),
+                      std::invalid_argument);
   }
 
   SECTION("Out-of-bounds range") {
-    REQUIRE_THROWS_AS(
-        swap_blocks(image, 1, 0, 58, ByteRange{0, 5}),
-        std::out_of_range);
+    REQUIRE_THROWS_AS(swap_blocks(image, 1, 0, 58, ByteRange{0, 5}),
+                      std::out_of_range);
   }
 }
 
 TEST_CASE("Block swapping skips capacity validation with zero count",
           "[encoded-effects][swap-blocks][validation]") {
   const std::vector<std::uint8_t> bytes{
-      0x00, 0x11, 0x22, 0x33,
+      0x00,
+      0x11,
+      0x22,
+      0x33,
   };
 
   auto image = EncodedImage::create(bytes);
@@ -1315,10 +1319,7 @@ TEST_CASE("Block swapping skips capacity validation with zero count",
   }
 
   SECTION("Maximum representable block size") {
-    swap_blocks(
-        image,
-        std::numeric_limits<std::size_t>::max(),
-        0, 58);
+    swap_blocks(image, std::numeric_limits<std::size_t>::max(), 0, 58);
 
     REQUIRE(image.data() == bytes);
   }
@@ -1327,39 +1328,651 @@ TEST_CASE("Block swapping skips capacity validation with zero count",
 TEST_CASE("Block swapping leaves data unchanged on validation failure",
           "[encoded-effects][swap-blocks][validation]") {
   const std::vector<std::uint8_t> bytes{
-      0x00, 0x11, 0x22, 0x33,
+      0x00,
+      0x11,
+      0x22,
+      0x33,
   };
 
   auto image = EncodedImage::create(bytes);
 
   SECTION("Zero block size") {
-    REQUIRE_THROWS_AS(
-        swap_blocks(image, 0, 1, 58),
-        std::invalid_argument);
+    REQUIRE_THROWS_AS(swap_blocks(image, 0, 1, 58), std::invalid_argument);
 
     REQUIRE(image.data() == bytes);
   }
 
   SECTION("Insufficient capacity") {
-    REQUIRE_THROWS_AS(
-        swap_blocks(image, 3, 1, 58),
-        std::invalid_argument);
+    REQUIRE_THROWS_AS(swap_blocks(image, 3, 1, 58), std::invalid_argument);
 
     REQUIRE(image.data() == bytes);
   }
 
   SECTION("Reversed range") {
-    REQUIRE_THROWS_AS(
-        swap_blocks(image, 1, 1, 58, ByteRange{3, 1}),
-        std::invalid_argument);
+    REQUIRE_THROWS_AS(swap_blocks(image, 1, 1, 58, ByteRange{3, 1}),
+                      std::invalid_argument);
 
     REQUIRE(image.data() == bytes);
   }
 
   SECTION("Out-of-bounds range") {
+    REQUIRE_THROWS_AS(swap_blocks(image, 1, 1, 58, ByteRange{0, 5}),
+                      std::out_of_range);
+
+    REQUIRE(image.data() == bytes);
+  }
+}
+
+TEST_CASE("Block duplication duplicates an entire buffer",
+          "[encoded-effects][duplicate-blocks]") {
+  auto image = EncodedImage::create({
+      0x00,
+      0x11,
+      0x22,
+  });
+
+  const std::vector<std::uint8_t> expected{
+      0x00, 0x11, 0x22, 0x00, 0x11, 0x22,
+  };
+
+  duplicate_blocks(image, 3, 1, 58);
+
+  REQUIRE(image.data() == expected);
+}
+
+TEST_CASE("Block duplication supports single-byte blocks",
+          "[encoded-effects][duplicate-blocks]") {
+  auto image = EncodedImage::create({0xAA});
+
+  const std::vector<std::uint8_t> expected{
+      0xAA,
+      0xAA,
+  };
+
+  duplicate_blocks(image, 1, 1, 58);
+
+  REQUIRE(image.data() == expected);
+}
+
+TEST_CASE("Block duplication supports repeated insertions",
+          "[encoded-effects][duplicate-blocks]") {
+  auto image = EncodedImage::create({0xAA});
+
+  const std::vector<std::uint8_t> expected{
+      0xAA, 0xAA, 0xAA, 0xAA, 0xAA,
+  };
+
+  duplicate_blocks(image, 1, 4, 58);
+
+  REQUIRE(image.data() == expected);
+}
+
+TEST_CASE("Block duplication with zero count preserves bytes",
+          "[encoded-effects][duplicate-blocks]") {
+  const std::vector<std::uint8_t> bytes{
+      0x00,
+      0x11,
+      0x22,
+      0x33,
+  };
+
+  auto image = EncodedImage::create(bytes);
+
+  duplicate_blocks(image, 2, 0, 58);
+
+  REQUIRE(image.data() == bytes);
+}
+
+TEST_CASE("Block duplication grows the buffer by the expected amount",
+          "[encoded-effects][duplicate-blocks]") {
+  auto image = EncodedImage::create(std::vector<std::uint8_t>(256, 0xAA));
+
+  constexpr std::size_t block_size = 16;
+  constexpr std::size_t count = 100;
+
+  const auto original_size = image.data().size();
+
+  duplicate_blocks(image, block_size, count, 58);
+
+  REQUIRE(image.data().size() == original_size + block_size * count);
+}
+
+TEST_CASE("Block duplication is reproducible with the same seed",
+          "[encoded-effects][duplicate-blocks]") {
+  std::vector<std::uint8_t> bytes(256);
+
+  for (std::size_t i = 0; i < bytes.size(); ++i) {
+    bytes[i] = static_cast<std::uint8_t>(i);
+  }
+
+  auto first = EncodedImage::create(bytes);
+  auto second = EncodedImage::create(bytes);
+
+  duplicate_blocks(first, 8, 20, 58);
+  duplicate_blocks(second, 8, 20, 58);
+
+  REQUIRE(first.data() == second.data());
+}
+
+TEST_CASE("Block duplication produces different output with different seeds",
+          "[encoded-effects][duplicate-blocks]") {
+  std::vector<std::uint8_t> bytes(256);
+
+  for (std::size_t i = 0; i < bytes.size(); ++i) {
+    bytes[i] = static_cast<std::uint8_t>(i);
+  }
+
+  auto first = EncodedImage::create(bytes);
+  auto second = EncodedImage::create(bytes);
+
+  duplicate_blocks(first, 8, 20, 58);
+  duplicate_blocks(second, 8, 20, 123);
+
+  REQUIRE(first.data() != second.data());
+}
+
+TEST_CASE("Block duplication never removes original byte values",
+          "[encoded-effects][duplicate-blocks]") {
+  std::vector<std::uint8_t> bytes(256);
+
+  for (std::size_t i = 0; i < bytes.size(); ++i) {
+    bytes[i] = static_cast<std::uint8_t>(i);
+  }
+
+  auto image = EncodedImage::create(bytes);
+
+  const auto before = byte_frequencies(bytes);
+
+  duplicate_blocks(image, 16, 100, 58);
+
+  const auto after = byte_frequencies(image.data());
+
+  for (std::size_t i = 0; i < before.size(); ++i) {
+    REQUIRE(after[i] >= before[i]);
+  }
+}
+
+TEST_CASE("Block duplication preserves original byte order",
+          "[encoded-effects][duplicate-blocks]") {
+  std::vector<std::uint8_t> bytes(256);
+
+  for (std::size_t i = 0; i < bytes.size(); ++i) {
+    bytes[i] = static_cast<std::uint8_t>(i);
+  }
+
+  auto image = EncodedImage::create(bytes);
+
+  duplicate_blocks(image, 8, 50, 58);
+
+  std::size_t original_index = 0;
+
+  for (const auto byte : image.data()) {
+    if (original_index < bytes.size() && byte == bytes[original_index]) {
+      ++original_index;
+    }
+  }
+
+  REQUIRE(original_index == bytes.size());
+}
+
+TEST_CASE("Block duplication does not introduce new byte values",
+          "[encoded-effects][duplicate-blocks]") {
+  const std::vector<std::uint8_t> bytes{
+      0x11,
+      0x22,
+      0x33,
+      0x44,
+  };
+
+  auto image = EncodedImage::create(bytes);
+
+  duplicate_blocks(image, 2, 100, 58);
+
+  const auto before = byte_frequencies(bytes);
+  const auto after = byte_frequencies(image.data());
+
+  for (std::size_t i = 0; i < before.size(); ++i) {
+    if (before[i] == 0) {
+      REQUIRE(after[i] == 0);
+    }
+  }
+}
+
+TEST_CASE("Block duplication inserts an exact copy after the original block",
+          "[encoded-effects][duplicate-blocks]") {
+  std::vector<std::uint8_t> bytes(256);
+
+  for (std::size_t i = 0; i < bytes.size(); ++i) {
+    bytes[i] = static_cast<std::uint8_t>(i);
+  }
+
+  auto image = EncodedImage::create(bytes);
+
+  constexpr std::size_t block_size = 8;
+
+  duplicate_blocks(image, block_size, 1, 58);
+
+  const auto &data = image.data();
+
+  REQUIRE(data.size() == bytes.size() + block_size);
+
+  bool valid = false;
+
+  for (std::size_t start = 0; start <= bytes.size() - block_size; ++start) {
+    auto expected = bytes;
+
+    expected.insert(expected.begin() + start + block_size,
+                    bytes.begin() + start, bytes.begin() + start + block_size);
+
+    if (data == expected) {
+      valid = true;
+      break;
+    }
+  }
+
+  REQUIRE(valid);
+}
+
+TEST_CASE("Block duplication only duplicates bytes within the given range",
+          "[encoded-effects][duplicate-blocks][range]") {
+  auto image = EncodedImage::create({
+      0x00,
+      0x11,
+      0x22,
+      0x33,
+      0x44,
+      0x55,
+  });
+
+  const std::vector<std::uint8_t> expected{
+      0x00, 0x11, 0x22, 0x33, 0x22, 0x33, 0x44, 0x55,
+  };
+
+  duplicate_blocks(image, 2, 1, 58, ByteRange{2, 4});
+
+  REQUIRE(image.data() == expected);
+}
+
+TEST_CASE("Repeated block duplication preserves bytes outside the range",
+          "[encoded-effects][duplicate-blocks][range]") {
+  const std::vector<std::uint8_t> bytes{
+      0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77,
+  };
+
+  auto image = EncodedImage::create(bytes);
+
+  constexpr std::size_t begin = 2;
+  constexpr std::size_t end = 6;
+  constexpr std::size_t block_size = 2;
+  constexpr std::size_t count = 50;
+  constexpr std::size_t growth = block_size * count;
+
+  duplicate_blocks(image, block_size, count, 58, ByteRange{begin, end});
+
+  const auto &data = image.data();
+
+  REQUIRE(data.size() == bytes.size() + growth);
+
+  for (std::size_t i = 0; i < begin; ++i) {
+    REQUIRE(data[i] == bytes[i]);
+  }
+
+  for (std::size_t i = end; i < bytes.size(); ++i) {
+    REQUIRE(data[i + growth] == bytes[i]);
+  }
+
+  for (std::size_t i = begin; i < end + growth; ++i) {
+    const auto match =
+        std::find(bytes.begin() + begin, bytes.begin() + end, data[i]);
+
+    REQUIRE(match != bytes.begin() + end);
+  }
+}
+
+TEST_CASE("Block duplication expands the active byte range",
+          "[encoded-effects][duplicate-blocks][range]") {
+  const std::vector<std::uint8_t> bytes{
+      0x00,
+      0x11,
+      0x22,
+      0x33,
+  };
+
+  auto image = EncodedImage::create(bytes);
+
+  constexpr std::size_t block_size = 2;
+  constexpr std::size_t count = 20;
+
+  duplicate_blocks(image, block_size, count, 58, ByteRange{1, 3});
+
+  auto expected = bytes;
+
+  std::mt19937 generator(58);
+
+  std::size_t end = 3;
+
+  for (std::size_t i = 0; i < count; ++i) {
+    std::uniform_int_distribution<std::size_t> position(1, end - block_size);
+
+    const auto start = position(generator);
+
+    const std::vector<std::uint8_t> block(
+        expected.begin() + start, expected.begin() + start + block_size);
+
+    expected.insert(expected.begin() + start + block_size, block.begin(),
+                    block.end());
+
+    end += block_size;
+  }
+
+  REQUIRE(image.data() == expected);
+}
+
+TEST_CASE("Block duplication supports ranges at buffer boundaries",
+          "[encoded-effects][duplicate-blocks][range]") {
+  auto image = EncodedImage::create({
+      0x00,
+      0x11,
+      0x22,
+      0x33,
+  });
+
+  SECTION("Range at beginning") {
+    const std::vector<std::uint8_t> expected{
+        0x00, 0x11, 0x00, 0x11, 0x22, 0x33,
+    };
+
+    duplicate_blocks(image, 2, 1, 58, ByteRange{0, 2});
+
+    REQUIRE(image.data() == expected);
+  }
+
+  SECTION("Range at end") {
+    const std::vector<std::uint8_t> expected{
+        0x00, 0x11, 0x22, 0x33, 0x22, 0x33,
+    };
+
+    duplicate_blocks(image, 2, 1, 58, ByteRange{2, 4});
+
+    REQUIRE(image.data() == expected);
+  }
+}
+
+TEST_CASE("Explicit full range is equivalent to default duplication range",
+          "[encoded-effects][duplicate-blocks][range]") {
+  std::vector<std::uint8_t> bytes(256);
+
+  for (std::size_t i = 0; i < bytes.size(); ++i) {
+    bytes[i] = static_cast<std::uint8_t>(i);
+  }
+
+  auto first = EncodedImage::create(bytes);
+  auto second = EncodedImage::create(bytes);
+
+  duplicate_blocks(first, 8, 20, 58);
+
+  duplicate_blocks(second, 8, 20, 58, ByteRange{0, bytes.size()});
+
+  REQUIRE(first.data() == second.data());
+}
+
+TEST_CASE("Block duplication supports empty ranges with zero count",
+          "[encoded-effects][duplicate-blocks][range]") {
+  const std::vector<std::uint8_t> bytes{
+      0x00,
+      0x11,
+      0x22,
+  };
+
+  auto image = EncodedImage::create(bytes);
+
+  SECTION("Empty range at beginning") {
+    duplicate_blocks(image, 1, 0, 58, ByteRange{0, 0});
+
+    REQUIRE(image.data() == bytes);
+  }
+
+  SECTION("Empty range in middle") {
+    duplicate_blocks(image, 1, 0, 58, ByteRange{1, 1});
+
+    REQUIRE(image.data() == bytes);
+  }
+
+  SECTION("Empty range at end") {
+    duplicate_blocks(image, 1, 0, 58, ByteRange{3, 3});
+
+    REQUIRE(image.data() == bytes);
+  }
+}
+
+TEST_CASE("Block duplication supports empty buffers with zero count",
+          "[encoded-effects][duplicate-blocks]") {
+  auto image = EncodedImage::create({});
+
+  SECTION("Default range") {
+    duplicate_blocks(image, 1, 0, 58);
+
+    REQUIRE(image.data().empty());
+  }
+
+  SECTION("Explicit empty range") {
+    duplicate_blocks(image, 1, 0, 58, ByteRange{0, 0});
+
+    REQUIRE(image.data().empty());
+  }
+}
+
+TEST_CASE("Block duplication rejects zero block size",
+          "[encoded-effects][duplicate-blocks][validation]") {
+  auto image = EncodedImage::create({
+      0x00,
+      0x11,
+      0x22,
+      0x33,
+  });
+
+  REQUIRE_THROWS_AS(duplicate_blocks(image, 0, 1, 58), std::invalid_argument);
+}
+
+TEST_CASE("Block duplication rejects insufficient range capacity",
+          "[encoded-effects][duplicate-blocks][validation]") {
+  auto image = EncodedImage::create({
+      0x00,
+      0x11,
+      0x22,
+      0x33,
+  });
+
+  SECTION("Block size exceeds buffer size") {
+    REQUIRE_THROWS_AS(duplicate_blocks(image, 5, 1, 58), std::invalid_argument);
+  }
+
+  SECTION("Block size exceeds explicit range size") {
+    REQUIRE_THROWS_AS(duplicate_blocks(image, 3, 1, 58, ByteRange{1, 3}),
+                      std::invalid_argument);
+  }
+
+  SECTION("Empty range") {
+    REQUIRE_THROWS_AS(duplicate_blocks(image, 1, 1, 58, ByteRange{2, 2}),
+                      std::invalid_argument);
+  }
+
+  SECTION("Maximum representable block size") {
     REQUIRE_THROWS_AS(
-        swap_blocks(image, 1, 1, 58, ByteRange{0, 5}),
+        duplicate_blocks(image, std::numeric_limits<std::size_t>::max(), 1, 58),
+        std::invalid_argument);
+  }
+}
+
+TEST_CASE("Block duplication rejects empty buffers with nonzero count",
+          "[encoded-effects][duplicate-blocks][validation]") {
+  auto image = EncodedImage::create({});
+
+  REQUIRE_THROWS_AS(duplicate_blocks(image, 1, 1, 58), std::invalid_argument);
+}
+
+TEST_CASE("Block duplication rejects reversed ranges",
+          "[encoded-effects][duplicate-blocks][validation]") {
+  auto image = EncodedImage::create({
+      0x00,
+      0x11,
+      0x22,
+      0x33,
+  });
+
+  REQUIRE_THROWS_AS(duplicate_blocks(image, 1, 1, 58, ByteRange{3, 1}),
+                    std::invalid_argument);
+}
+
+TEST_CASE("Block duplication rejects out-of-bounds ranges",
+          "[encoded-effects][duplicate-blocks][validation]") {
+  auto image = EncodedImage::create({
+      0x00,
+      0x11,
+      0x22,
+      0x33,
+  });
+
+  SECTION("End exceeds buffer size") {
+    REQUIRE_THROWS_AS(duplicate_blocks(image, 1, 1, 58, ByteRange{0, 5}),
+                      std::out_of_range);
+  }
+
+  SECTION("Entire range exceeds buffer size") {
+    REQUIRE_THROWS_AS(duplicate_blocks(image, 1, 1, 58, ByteRange{5, 7}),
+                      std::out_of_range);
+  }
+
+  SECTION("Empty range exceeds buffer size") {
+    REQUIRE_THROWS_AS(duplicate_blocks(image, 1, 1, 58, ByteRange{5, 5}),
+                      std::out_of_range);
+  }
+
+  SECTION("Maximum representable range endpoint") {
+    REQUIRE_THROWS_AS(
+        duplicate_blocks(image, 1, 1, 58,
+                         ByteRange{0, std::numeric_limits<std::size_t>::max()}),
         std::out_of_range);
+  }
+}
+
+TEST_CASE("Block duplication rejects excessive final buffer sizes",
+          "[encoded-effects][duplicate-blocks][validation]") {
+  auto image = EncodedImage::create({
+      0x00,
+      0x11,
+      0x22,
+      0x33,
+  });
+
+  SECTION("Maximum representable count") {
+    REQUIRE_THROWS_AS(
+        duplicate_blocks(image, 1, std::numeric_limits<std::size_t>::max(), 58),
+        std::length_error);
+  }
+
+  SECTION("Count would overflow multiplication") {
+    const auto count = std::numeric_limits<std::size_t>::max() / 2 + 1;
+
+    REQUIRE_THROWS_AS(duplicate_blocks(image, 2, count, 58), std::length_error);
+  }
+
+  SECTION("Final size exceeds vector maximum") {
+    const auto count = image.data().max_size() - image.data().size() + 1;
+
+    REQUIRE_THROWS_AS(duplicate_blocks(image, 1, count, 58), std::length_error);
+  }
+}
+
+TEST_CASE("Block duplication validates arguments before zero count return",
+          "[encoded-effects][duplicate-blocks][validation]") {
+  auto image = EncodedImage::create({
+      0x00,
+      0x11,
+      0x22,
+      0x33,
+  });
+
+  SECTION("Zero block size") {
+    REQUIRE_THROWS_AS(duplicate_blocks(image, 0, 0, 58), std::invalid_argument);
+  }
+
+  SECTION("Reversed range") {
+    REQUIRE_THROWS_AS(duplicate_blocks(image, 1, 0, 58, ByteRange{3, 1}),
+                      std::invalid_argument);
+  }
+
+  SECTION("Out-of-bounds range") {
+    REQUIRE_THROWS_AS(duplicate_blocks(image, 1, 0, 58, ByteRange{0, 5}),
+                      std::out_of_range);
+  }
+}
+
+TEST_CASE("Block duplication skips capacity validation with zero count",
+          "[encoded-effects][duplicate-blocks][validation]") {
+  const std::vector<std::uint8_t> bytes{
+      0x00,
+      0x11,
+      0x22,
+      0x33,
+  };
+
+  auto image = EncodedImage::create(bytes);
+
+  SECTION("Block size exceeds range capacity") {
+    duplicate_blocks(image, 100, 0, 58);
+
+    REQUIRE(image.data() == bytes);
+  }
+
+  SECTION("Maximum representable block size") {
+    duplicate_blocks(image, std::numeric_limits<std::size_t>::max(), 0, 58);
+
+    REQUIRE(image.data() == bytes);
+  }
+}
+
+TEST_CASE("Block duplication leaves data unchanged on validation failure",
+          "[encoded-effects][duplicate-blocks][validation]") {
+  const std::vector<std::uint8_t> bytes{
+      0x00,
+      0x11,
+      0x22,
+      0x33,
+  };
+
+  auto image = EncodedImage::create(bytes);
+
+  SECTION("Zero block size") {
+    REQUIRE_THROWS_AS(duplicate_blocks(image, 0, 1, 58), std::invalid_argument);
+
+    REQUIRE(image.data() == bytes);
+  }
+
+  SECTION("Insufficient capacity") {
+    REQUIRE_THROWS_AS(duplicate_blocks(image, 5, 1, 58), std::invalid_argument);
+
+    REQUIRE(image.data() == bytes);
+  }
+
+  SECTION("Reversed range") {
+    REQUIRE_THROWS_AS(duplicate_blocks(image, 1, 1, 58, ByteRange{3, 1}),
+                      std::invalid_argument);
+
+    REQUIRE(image.data() == bytes);
+  }
+
+  SECTION("Out-of-bounds range") {
+    REQUIRE_THROWS_AS(duplicate_blocks(image, 1, 1, 58, ByteRange{0, 5}),
+                      std::out_of_range);
+
+    REQUIRE(image.data() == bytes);
+  }
+
+  SECTION("Excessive final buffer size") {
+    REQUIRE_THROWS_AS(
+        duplicate_blocks(image, 1, std::numeric_limits<std::size_t>::max(), 58),
+        std::length_error);
 
     REQUIRE(image.data() == bytes);
   }
