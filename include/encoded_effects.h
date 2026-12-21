@@ -23,4 +23,8 @@ void swap_blocks(EncodedImage &image, std::size_t block_size, std::size_t count,
                  std::uint32_t seed,
                  std::optional<ByteRange> range = std::nullopt);
 
+void duplicate_blocks(EncodedImage &image, std::size_t block_size,
+                      std::size_t count, std::uint32_t seed,
+                      std::optional<ByteRange> range = std::nullopt);
+
 } // namespace corrupt
