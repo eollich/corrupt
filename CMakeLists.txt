@@ -14,6 +14,7 @@ add_library(corrupt_core STATIC
   src/image.cc
   src/encoded_image.cc
   src/effects.cc
+  src/encoded_effects.cc
   src/pipeline.cc
 )
 
