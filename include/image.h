@@ -2,9 +2,20 @@
 
 #include <cstdint>
 #include <string>
+#include <variant>
 #include <vector>
 
 namespace corrupt {
+
+class EncodedImage;
+
+struct PngEncoding {};
+
+struct JpegEncoding {
+  int quality = 90;
+};
+
+using Encoding = std::variant<PngEncoding, JpegEncoding>;
 
 class Image {
 public:
@@ -13,6 +24,8 @@ public:
   static Image create(int width, int height, std::vector<std::uint8_t> data);
 
   void save_png(const std::string &path) const;
+
+  EncodedImage encode(const Encoding &encoding) const;
 
   int width() const noexcept;
   int height() const noexcept;
