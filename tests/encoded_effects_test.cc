@@ -3,6 +3,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -10,6 +12,21 @@
 #include <vector>
 
 using namespace corrupt;
+
+namespace {
+
+std::array<std::size_t, 256>
+byte_frequencies(const std::vector<std::uint8_t> &data) {
+  std::array<std::size_t, 256> frequencies{};
+
+  for (const auto byte : data) {
+    ++frequencies[byte];
+  }
+
+  return frequencies;
+}
+
+} // namespace
 
 TEST_CASE("Encoded bit flipping with zero probability preserves bytes",
           "[encoded-effects][flip-encoded-bits]") {
@@ -767,6 +784,582 @@ TEST_CASE("Byte replacement leaves data unchanged on validation failure",
   SECTION("Out-of-bounds range") {
     REQUIRE_THROWS_AS(replace_bytes(image, 1.0, 58, ByteRange{0, 4}),
                       std::out_of_range);
+
+    REQUIRE(image.data() == bytes);
+  }
+}
+
+TEST_CASE("Block swapping exchanges two adjacent blocks",
+          "[encoded-effects][swap-blocks]") {
+  auto image = EncodedImage::create({
+      0x00, 0x11, 0x22,
+      0x33, 0x44, 0x55,
+  });
+
+  const std::vector<std::uint8_t> expected{
+      0x33, 0x44, 0x55,
+      0x00, 0x11, 0x22,
+  };
+
+  swap_blocks(image, 3, 1, 58);
+
+  REQUIRE(image.data() == expected);
+}
+
+TEST_CASE("Block swapping supports single-byte blocks",
+          "[encoded-effects][swap-blocks]") {
+  auto image = EncodedImage::create({
+      0xAA, 0xFF,
+  });
+
+  const std::vector<std::uint8_t> expected{
+      0xFF, 0xAA,
+  };
+
+  swap_blocks(image, 1, 1, 58);
+
+  REQUIRE(image.data() == expected);
+}
+
+TEST_CASE("Swapping the same two blocks twice restores bytes",
+          "[encoded-effects][swap-blocks]") {
+  const std::vector<std::uint8_t> bytes{
+      0x00, 0x11, 0x22,
+      0x33, 0x44, 0x55,
+  };
+
+  auto image = EncodedImage::create(bytes);
+
+  swap_blocks(image, 3, 2, 58);
+
+  REQUIRE(image.data() == bytes);
+}
+
+TEST_CASE("Block swapping with zero count preserves bytes",
+          "[encoded-effects][swap-blocks]") {
+  const std::vector<std::uint8_t> bytes{
+      0x00, 0x11, 0x22, 0x33,
+  };
+
+  auto image = EncodedImage::create(bytes);
+
+  swap_blocks(image, 2, 0, 58);
+
+  REQUIRE(image.data() == bytes);
+}
+
+TEST_CASE("Block swapping is reproducible with the same seed",
+          "[encoded-effects][swap-blocks]") {
+  std::vector<std::uint8_t> bytes(256);
+
+  for (std::size_t i = 0; i < bytes.size(); ++i) {
+    bytes[i] = static_cast<std::uint8_t>(i);
+  }
+
+  auto first = EncodedImage::create(bytes);
+  auto second = EncodedImage::create(bytes);
+
+  swap_blocks(first, 8, 20, 58);
+  swap_blocks(second, 8, 20, 58);
+
+  REQUIRE(first.data() == second.data());
+}
+
+TEST_CASE("Block swapping produces different output with different seeds",
+          "[encoded-effects][swap-blocks]") {
+  std::vector<std::uint8_t> bytes(256);
+
+  for (std::size_t i = 0; i < bytes.size(); ++i) {
+    bytes[i] = static_cast<std::uint8_t>(i);
+  }
+
+  auto first = EncodedImage::create(bytes);
+  auto second = EncodedImage::create(bytes);
+
+  swap_blocks(first, 8, 20, 58);
+  swap_blocks(second, 8, 20, 123);
+
+  REQUIRE(first.data() != second.data());
+}
+
+TEST_CASE("Block swapping preserves buffer size",
+          "[encoded-effects][swap-blocks]") {
+  auto image = EncodedImage::create(
+      std::vector<std::uint8_t>(256, 0xAA));
+
+  const auto size = image.data().size();
+
+  swap_blocks(image, 16, 100, 58);
+
+  REQUIRE(image.data().size() == size);
+}
+
+TEST_CASE("Block swapping preserves byte frequencies",
+          "[encoded-effects][swap-blocks]") {
+  std::vector<std::uint8_t> bytes(1024);
+
+  for (std::size_t i = 0; i < bytes.size(); ++i) {
+    bytes[i] = static_cast<std::uint8_t>(i % 256);
+  }
+
+  auto image = EncodedImage::create(bytes);
+
+  const auto frequencies = byte_frequencies(bytes);
+
+  swap_blocks(image, 16, 100, 58);
+
+  REQUIRE(byte_frequencies(image.data()) == frequencies);
+}
+
+TEST_CASE("A single block swap modifies distinct bytes",
+          "[encoded-effects][swap-blocks]") {
+  std::vector<std::uint8_t> bytes(256);
+
+  for (std::size_t i = 0; i < bytes.size(); ++i) {
+    bytes[i] = static_cast<std::uint8_t>(i);
+  }
+
+  auto image = EncodedImage::create(bytes);
+
+  swap_blocks(image, 8, 1, 58);
+
+  REQUIRE(image.data() != bytes);
+}
+
+TEST_CASE("A single block swap modifies exactly two blocks",
+          "[encoded-effects][swap-blocks]") {
+  std::vector<std::uint8_t> bytes(256);
+
+  for (std::size_t i = 0; i < bytes.size(); ++i) {
+    bytes[i] = static_cast<std::uint8_t>(i);
+  }
+
+  auto image = EncodedImage::create(bytes);
+
+  constexpr std::size_t block_size = 16;
+
+  swap_blocks(image, block_size, 1, 58);
+
+  REQUIRE(image.data().size() == bytes.size());
+
+  std::size_t modified = 0;
+
+  for (std::size_t i = 0; i < bytes.size(); ++i) {
+    if (image.data()[i] != bytes[i]) {
+      ++modified;
+    }
+  }
+
+  REQUIRE(modified == 2 * block_size);
+}
+
+TEST_CASE("Block swapping preserves internal block order",
+          "[encoded-effects][swap-blocks]") {
+  std::vector<std::uint8_t> bytes(256);
+
+  for (std::size_t i = 0; i < bytes.size(); ++i) {
+    bytes[i] = static_cast<std::uint8_t>(i);
+  }
+
+  auto image = EncodedImage::create(bytes);
+
+  constexpr std::size_t block_size = 8;
+
+  swap_blocks(image, block_size, 1, 58);
+
+  REQUIRE(image.data().size() == bytes.size());
+
+  const auto &data = image.data();
+
+  const auto mismatch = std::mismatch(
+      bytes.begin(), bytes.end(), data.begin());
+
+  REQUIRE(mismatch.first != bytes.end());
+
+  const auto first = static_cast<std::size_t>(
+      mismatch.first - bytes.begin());
+
+  const auto second = static_cast<std::size_t>(data[first]);
+
+  REQUIRE(second >= first + block_size);
+  REQUIRE(second <= bytes.size() - block_size);
+
+  auto expected = bytes;
+
+  std::swap_ranges(
+      expected.begin() + first,
+      expected.begin() + first + block_size,
+      expected.begin() + second);
+
+  REQUIRE(data == expected);
+}
+
+TEST_CASE("Block swapping only modifies bytes within the given range",
+          "[encoded-effects][swap-blocks][range]") {
+  auto image = EncodedImage::create({
+      0x00, 0x11,
+      0x22, 0x33,
+      0x44, 0x55,
+      0x66, 0x77,
+  });
+
+  const std::vector<std::uint8_t> expected{
+      0x00, 0x11,
+      0x44, 0x55,
+      0x22, 0x33,
+      0x66, 0x77,
+  };
+
+  swap_blocks(image, 2, 1, 58, ByteRange{2, 6});
+
+  REQUIRE(image.data() == expected);
+}
+
+TEST_CASE("Repeated block swapping preserves bytes outside the range",
+          "[encoded-effects][swap-blocks][range]") {
+  std::vector<std::uint8_t> bytes(256);
+
+  for (std::size_t i = 0; i < bytes.size(); ++i) {
+    bytes[i] = static_cast<std::uint8_t>(i);
+  }
+
+  auto image = EncodedImage::create(bytes);
+
+  constexpr std::size_t begin = 64;
+  constexpr std::size_t end = 192;
+
+  swap_blocks(image, 8, 50, 58, ByteRange{begin, end});
+
+  REQUIRE(image.data().size() == bytes.size());
+
+  for (std::size_t i = 0; i < bytes.size(); ++i) {
+    if (i < begin || i >= end) {
+      REQUIRE(image.data()[i] == bytes[i]);
+    }
+  }
+
+  REQUIRE(byte_frequencies(image.data()) ==
+          byte_frequencies(bytes));
+}
+
+TEST_CASE("Block swapping supports ranges at buffer boundaries",
+          "[encoded-effects][swap-blocks][range]") {
+  auto image = EncodedImage::create({
+      0x00, 0x11, 0x22, 0x33, 0x44, 0x55,
+  });
+
+  SECTION("Range at beginning") {
+    const std::vector<std::uint8_t> expected{
+        0x22, 0x33, 0x00, 0x11, 0x44, 0x55,
+    };
+
+    swap_blocks(image, 2, 1, 58, ByteRange{0, 4});
+
+    REQUIRE(image.data() == expected);
+  }
+
+  SECTION("Range at end") {
+    const std::vector<std::uint8_t> expected{
+        0x00, 0x11, 0x44, 0x55, 0x22, 0x33,
+    };
+
+    swap_blocks(image, 2, 1, 58, ByteRange{2, 6});
+
+    REQUIRE(image.data() == expected);
+  }
+}
+
+TEST_CASE("Explicit full range is equivalent to default block swap range",
+          "[encoded-effects][swap-blocks][range]") {
+  std::vector<std::uint8_t> bytes(256);
+
+  for (std::size_t i = 0; i < bytes.size(); ++i) {
+    bytes[i] = static_cast<std::uint8_t>(i);
+  }
+
+  auto first = EncodedImage::create(bytes);
+  auto second = EncodedImage::create(bytes);
+
+  swap_blocks(first, 8, 20, 58);
+
+  swap_blocks(
+      second, 8, 20, 58, ByteRange{0, bytes.size()});
+
+  REQUIRE(first.data() == second.data());
+}
+
+TEST_CASE("Block swapping supports odd-length ranges",
+          "[encoded-effects][swap-blocks][range]") {
+  const std::vector<std::uint8_t> bytes{
+      0x00, 0x11, 0x22, 0x33, 0x44,
+  };
+
+  auto image = EncodedImage::create(bytes);
+
+  swap_blocks(image, 2, 1, 58);
+
+  REQUIRE(image.data().size() == bytes.size());
+  REQUIRE(image.data() != bytes);
+  REQUIRE(byte_frequencies(image.data()) ==
+          byte_frequencies(bytes));
+}
+
+TEST_CASE("Block swapping supports empty ranges with zero count",
+          "[encoded-effects][swap-blocks][range]") {
+  const std::vector<std::uint8_t> bytes{
+      0x00, 0x11, 0x22,
+  };
+
+  auto image = EncodedImage::create(bytes);
+
+  SECTION("Empty range at beginning") {
+    swap_blocks(image, 1, 0, 58, ByteRange{0, 0});
+
+    REQUIRE(image.data() == bytes);
+  }
+
+  SECTION("Empty range in middle") {
+    swap_blocks(image, 1, 0, 58, ByteRange{1, 1});
+
+    REQUIRE(image.data() == bytes);
+  }
+
+  SECTION("Empty range at end") {
+    swap_blocks(image, 1, 0, 58, ByteRange{3, 3});
+
+    REQUIRE(image.data() == bytes);
+  }
+}
+
+TEST_CASE("Block swapping supports empty buffers with zero count",
+          "[encoded-effects][swap-blocks]") {
+  auto image = EncodedImage::create({});
+
+  SECTION("Default range") {
+    swap_blocks(image, 1, 0, 58);
+
+    REQUIRE(image.data().empty());
+  }
+
+  SECTION("Explicit empty range") {
+    swap_blocks(image, 1, 0, 58, ByteRange{0, 0});
+
+    REQUIRE(image.data().empty());
+  }
+}
+
+TEST_CASE("Block swapping rejects zero block size",
+          "[encoded-effects][swap-blocks][validation]") {
+  auto image = EncodedImage::create({
+      0x00, 0x11, 0x22, 0x33,
+  });
+
+  REQUIRE_THROWS_AS(
+      swap_blocks(image, 0, 1, 58),
+      std::invalid_argument);
+}
+
+TEST_CASE("Block swapping rejects insufficient range capacity",
+          "[encoded-effects][swap-blocks][validation]") {
+  auto image = EncodedImage::create({
+      0x00, 0x11, 0x22, 0x33,
+  });
+
+  SECTION("Block size exceeds half the buffer") {
+    REQUIRE_THROWS_AS(
+        swap_blocks(image, 3, 1, 58),
+        std::invalid_argument);
+  }
+
+  SECTION("Block size exceeds entire buffer") {
+    REQUIRE_THROWS_AS(
+        swap_blocks(image, 5, 1, 58),
+        std::invalid_argument);
+  }
+
+  SECTION("Explicit range is too small") {
+    REQUIRE_THROWS_AS(
+        swap_blocks(image, 2, 1, 58, ByteRange{1, 4}),
+        std::invalid_argument);
+  }
+
+  SECTION("Empty range") {
+    REQUIRE_THROWS_AS(
+        swap_blocks(image, 1, 1, 58, ByteRange{2, 2}),
+        std::invalid_argument);
+  }
+
+  SECTION("Single-byte range") {
+    REQUIRE_THROWS_AS(
+        swap_blocks(image, 1, 1, 58, ByteRange{0, 1}),
+        std::invalid_argument);
+  }
+}
+
+TEST_CASE("Block swapping rejects empty buffers with nonzero count",
+          "[encoded-effects][swap-blocks][validation]") {
+  auto image = EncodedImage::create({});
+
+  REQUIRE_THROWS_AS(
+      swap_blocks(image, 1, 1, 58),
+      std::invalid_argument);
+}
+
+TEST_CASE("Block swapping rejects reversed ranges",
+          "[encoded-effects][swap-blocks][validation]") {
+  auto image = EncodedImage::create({
+      0x00, 0x11, 0x22, 0x33,
+  });
+
+  REQUIRE_THROWS_AS(
+      swap_blocks(image, 1, 1, 58, ByteRange{3, 1}),
+      std::invalid_argument);
+}
+
+TEST_CASE("Block swapping rejects out-of-bounds ranges",
+          "[encoded-effects][swap-blocks][validation]") {
+  auto image = EncodedImage::create({
+      0x00, 0x11, 0x22, 0x33,
+  });
+
+  SECTION("End exceeds buffer size") {
+    REQUIRE_THROWS_AS(
+        swap_blocks(image, 1, 1, 58, ByteRange{0, 5}),
+        std::out_of_range);
+  }
+
+  SECTION("Entire range exceeds buffer size") {
+    REQUIRE_THROWS_AS(
+        swap_blocks(image, 1, 1, 58, ByteRange{5, 7}),
+        std::out_of_range);
+  }
+
+  SECTION("Empty range exceeds buffer size") {
+    REQUIRE_THROWS_AS(
+        swap_blocks(image, 1, 1, 58, ByteRange{5, 5}),
+        std::out_of_range);
+  }
+
+  SECTION("Maximum representable range endpoint") {
+    REQUIRE_THROWS_AS(
+        swap_blocks(
+            image, 1, 1, 58,
+            ByteRange{
+                0, std::numeric_limits<std::size_t>::max()}),
+        std::out_of_range);
+  }
+}
+
+TEST_CASE("Block swapping rejects overflowing block sizes",
+          "[encoded-effects][swap-blocks][validation]") {
+  auto image = EncodedImage::create({
+      0x00, 0x11, 0x22, 0x33,
+  });
+
+  SECTION("Maximum representable block size") {
+    REQUIRE_THROWS_AS(
+        swap_blocks(
+            image,
+            std::numeric_limits<std::size_t>::max(),
+            1, 58),
+        std::invalid_argument);
+  }
+
+  SECTION("Block size whose double would wrap to zero") {
+    const auto block_size =
+        std::numeric_limits<std::size_t>::max() / 2 + 1;
+
+    REQUIRE_THROWS_AS(
+        swap_blocks(image, block_size, 1, 58),
+        std::invalid_argument);
+  }
+}
+
+TEST_CASE("Block swapping validates arguments before zero count return",
+          "[encoded-effects][swap-blocks][validation]") {
+  auto image = EncodedImage::create({
+      0x00, 0x11, 0x22, 0x33,
+  });
+
+  SECTION("Zero block size") {
+    REQUIRE_THROWS_AS(
+        swap_blocks(image, 0, 0, 58),
+        std::invalid_argument);
+  }
+
+  SECTION("Reversed range") {
+    REQUIRE_THROWS_AS(
+        swap_blocks(image, 1, 0, 58, ByteRange{3, 1}),
+        std::invalid_argument);
+  }
+
+  SECTION("Out-of-bounds range") {
+    REQUIRE_THROWS_AS(
+        swap_blocks(image, 1, 0, 58, ByteRange{0, 5}),
+        std::out_of_range);
+  }
+}
+
+TEST_CASE("Block swapping skips capacity validation with zero count",
+          "[encoded-effects][swap-blocks][validation]") {
+  const std::vector<std::uint8_t> bytes{
+      0x00, 0x11, 0x22, 0x33,
+  };
+
+  auto image = EncodedImage::create(bytes);
+
+  SECTION("Block size exceeds range capacity") {
+    swap_blocks(image, 100, 0, 58);
+
+    REQUIRE(image.data() == bytes);
+  }
+
+  SECTION("Maximum representable block size") {
+    swap_blocks(
+        image,
+        std::numeric_limits<std::size_t>::max(),
+        0, 58);
+
+    REQUIRE(image.data() == bytes);
+  }
+}
+
+TEST_CASE("Block swapping leaves data unchanged on validation failure",
+          "[encoded-effects][swap-blocks][validation]") {
+  const std::vector<std::uint8_t> bytes{
+      0x00, 0x11, 0x22, 0x33,
+  };
+
+  auto image = EncodedImage::create(bytes);
+
+  SECTION("Zero block size") {
+    REQUIRE_THROWS_AS(
+        swap_blocks(image, 0, 1, 58),
+        std::invalid_argument);
+
+    REQUIRE(image.data() == bytes);
+  }
+
+  SECTION("Insufficient capacity") {
+    REQUIRE_THROWS_AS(
+        swap_blocks(image, 3, 1, 58),
+        std::invalid_argument);
+
+    REQUIRE(image.data() == bytes);
+  }
+
+  SECTION("Reversed range") {
+    REQUIRE_THROWS_AS(
+        swap_blocks(image, 1, 1, 58, ByteRange{3, 1}),
+        std::invalid_argument);
+
+    REQUIRE(image.data() == bytes);
+  }
+
+  SECTION("Out-of-bounds range") {
+    REQUIRE_THROWS_AS(
+        swap_blocks(image, 1, 1, 58, ByteRange{0, 5}),
+        std::out_of_range);
 
     REQUIRE(image.data() == bytes);
   }
