@@ -19,4 +19,8 @@ void flip_encoded_bits(EncodedImage &image, double probability,
 void replace_bytes(EncodedImage &image, double probability, std::uint32_t seed,
                    std::optional<ByteRange> range = std::nullopt);
 
+void swap_blocks(EncodedImage &image, std::size_t block_size, std::size_t count,
+                 std::uint32_t seed,
+                 std::optional<ByteRange> range = std::nullopt);
+
 } // namespace corrupt

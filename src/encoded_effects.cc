@@ -1,6 +1,7 @@
 #include "encoded_effects.h"
 #include "encoded_image.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -81,6 +82,45 @@ void replace_bytes(EncodedImage &image, double probability, std::uint32_t seed,
     if (replace(generator)) {
       data[i] = static_cast<std::uint8_t>(value(generator));
     }
+  }
+}
+
+void swap_blocks(EncodedImage &image, std::size_t block_size, std::size_t count,
+                 std::uint32_t seed, std::optional<ByteRange> range) {
+  if (block_size == 0) {
+    throw std::invalid_argument("Block size must be greater than zero");
+  }
+
+  const auto [begin, end] = resolve_range(image, range);
+  const auto length = end - begin;
+
+  if (count == 0) {
+    return;
+  }
+
+  if (block_size > length / 2) {
+    throw std::invalid_argument(
+        "Byte range must accommodate two non-overlapping blocks");
+  }
+
+  std::mt19937 generator(seed);
+
+  std::uniform_int_distribution<std::size_t> first_position(
+      0, length - 2 * block_size);
+
+  auto &data = image.data();
+
+  for (std::size_t i = 0; i < count; ++i) {
+    const auto first = first_position(generator);
+
+    std::uniform_int_distribution<std::size_t> second_position(
+        first + block_size, length - block_size);
+
+    const auto second = second_position(generator);
+
+    std::swap_ranges(data.begin() + begin + first,
+                     data.begin() + begin + first + block_size,
+                     data.begin() + begin + second);
   }
 }
 
