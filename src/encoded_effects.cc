@@ -29,13 +29,17 @@ ByteRange resolve_range(const EncodedImage &image,
   return resolved;
 }
 
+void validate_probability(double probability) {
+  if (!std::isfinite(probability) || probability < 0.0 || probability > 1.0) {
+    throw std::invalid_argument("Probability must be between 0 and 1");
+  }
+}
+
 } // namespace
 
 void flip_encoded_bits(EncodedImage &image, double probability,
                        std::uint32_t seed, std::optional<ByteRange> range) {
-  if (!std::isfinite(probability) || probability < 0.0 || probability > 1.0) {
-    throw std::invalid_argument("Probability must be between 0 and 1");
-  }
+  validate_probability(probability);
 
   const auto [begin, end] = resolve_range(image, range);
 
@@ -53,6 +57,29 @@ void flip_encoded_bits(EncodedImage &image, double probability,
       if (flip(generator)) {
         data[i] ^= static_cast<std::uint8_t>(1u << bit);
       }
+    }
+  }
+}
+
+void replace_bytes(EncodedImage &image, double probability, std::uint32_t seed,
+                   std::optional<ByteRange> range) {
+  validate_probability(probability);
+
+  const auto [begin, end] = resolve_range(image, range);
+
+  if (probability == 0.0 || begin == end) {
+    return;
+  }
+
+  std::mt19937 generator(seed);
+  std::bernoulli_distribution replace(probability);
+  std::uniform_int_distribution<int> value(0, 255);
+
+  auto &data = image.data();
+
+  for (std::size_t i = begin; i < end; ++i) {
+    if (replace(generator)) {
+      data[i] = static_cast<std::uint8_t>(value(generator));
     }
   }
 }
