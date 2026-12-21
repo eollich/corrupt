@@ -12,6 +12,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 add_library(corrupt_core STATIC
   src/stb.cc
   src/image.cc
+  src/encoded_image.cc
   src/effects.cc
   src/pipeline.cc
 )
