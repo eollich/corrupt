@@ -1977,3 +1977,719 @@ TEST_CASE("Block duplication leaves data unchanged on validation failure",
     REQUIRE(image.data() == bytes);
   }
 }
+
+TEST_CASE("Block deletion removes an entire buffer",
+          "[encoded-effects][delete-blocks]") {
+  auto image = EncodedImage::create({
+      0x00,
+      0x11,
+      0x22,
+      0x33,
+  });
+
+  delete_blocks(image, 4, 1, 58);
+
+  REQUIRE(image.data().empty());
+}
+
+TEST_CASE("Block deletion supports single-byte blocks",
+          "[encoded-effects][delete-blocks]") {
+  auto image = EncodedImage::create({0xAA});
+
+  delete_blocks(image, 1, 1, 58);
+
+  REQUIRE(image.data().empty());
+}
+
+TEST_CASE("Block deletion supports repeated deletions",
+          "[encoded-effects][delete-blocks]") {
+  auto image = EncodedImage::create({
+      0xAA,
+      0xAA,
+      0xAA,
+      0xAA,
+      0xAA,
+  });
+
+  const std::vector<std::uint8_t> expected{
+      0xAA,
+      0xAA,
+  };
+
+  delete_blocks(image, 1, 3, 58);
+
+  REQUIRE(image.data() == expected);
+}
+
+TEST_CASE("Repeated block deletion can remove the entire buffer",
+          "[encoded-effects][delete-blocks]") {
+  auto image = EncodedImage::create({
+      0x00,
+      0x11,
+      0x22,
+      0x33,
+      0x44,
+      0x55,
+      0x66,
+      0x77,
+  });
+
+  delete_blocks(image, 2, 4, 58);
+
+  REQUIRE(image.data().empty());
+}
+
+TEST_CASE("Block deletion with zero count preserves bytes",
+          "[encoded-effects][delete-blocks]") {
+  const std::vector<std::uint8_t> bytes{
+      0x00,
+      0x11,
+      0x22,
+      0x33,
+  };
+
+  auto image = EncodedImage::create(bytes);
+
+  delete_blocks(image, 2, 0, 58);
+
+  REQUIRE(image.data() == bytes);
+}
+
+TEST_CASE("Block deletion shrinks the buffer by the expected amount",
+          "[encoded-effects][delete-blocks]") {
+  auto image = EncodedImage::create(std::vector<std::uint8_t>(1024, 0xAA));
+
+  constexpr std::size_t block_size = 16;
+  constexpr std::size_t count = 50;
+
+  const auto original_size = image.data().size();
+
+  delete_blocks(image, block_size, count, 58);
+
+  REQUIRE(image.data().size() == original_size - block_size * count);
+}
+
+TEST_CASE("Block deletion is reproducible with the same seed",
+          "[encoded-effects][delete-blocks]") {
+  std::vector<std::uint8_t> bytes(256);
+
+  for (std::size_t i = 0; i < bytes.size(); ++i) {
+    bytes[i] = static_cast<std::uint8_t>(i);
+  }
+
+  auto first = EncodedImage::create(bytes);
+  auto second = EncodedImage::create(bytes);
+
+  delete_blocks(first, 8, 20, 58);
+  delete_blocks(second, 8, 20, 58);
+
+  REQUIRE(first.data() == second.data());
+}
+
+TEST_CASE("Block deletion produces different output with different seeds",
+          "[encoded-effects][delete-blocks]") {
+  std::vector<std::uint8_t> bytes(256);
+
+  for (std::size_t i = 0; i < bytes.size(); ++i) {
+    bytes[i] = static_cast<std::uint8_t>(i);
+  }
+
+  auto first = EncodedImage::create(bytes);
+  auto second = EncodedImage::create(bytes);
+
+  delete_blocks(first, 8, 20, 58);
+  delete_blocks(second, 8, 20, 123);
+
+  REQUIRE(first.data() != second.data());
+}
+
+TEST_CASE("Block deletion never increases byte frequencies",
+          "[encoded-effects][delete-blocks]") {
+  std::vector<std::uint8_t> bytes(256);
+
+  for (std::size_t i = 0; i < bytes.size(); ++i) {
+    bytes[i] = static_cast<std::uint8_t>(i);
+  }
+
+  auto image = EncodedImage::create(bytes);
+
+  const auto before = byte_frequencies(bytes);
+
+  delete_blocks(image, 8, 20, 58);
+
+  const auto after = byte_frequencies(image.data());
+
+  for (std::size_t i = 0; i < before.size(); ++i) {
+    REQUIRE(after[i] <= before[i]);
+  }
+}
+
+TEST_CASE("Block deletion preserves remaining byte order",
+          "[encoded-effects][delete-blocks]") {
+  std::vector<std::uint8_t> bytes(256);
+
+  for (std::size_t i = 0; i < bytes.size(); ++i) {
+    bytes[i] = static_cast<std::uint8_t>(i);
+  }
+
+  auto image = EncodedImage::create(bytes);
+
+  delete_blocks(image, 8, 20, 58);
+
+  const auto &data = image.data();
+
+  std::size_t remaining_index = 0;
+
+  for (const auto byte : bytes) {
+    if (remaining_index < data.size() && byte == data[remaining_index]) {
+      ++remaining_index;
+    }
+  }
+
+  REQUIRE(remaining_index == data.size());
+}
+
+TEST_CASE("Block deletion does not introduce new byte values",
+          "[encoded-effects][delete-blocks]") {
+  const std::vector<std::uint8_t> bytes{
+      0x11, 0x22, 0x33, 0x44, 0x11, 0x22, 0x33, 0x44,
+  };
+
+  auto image = EncodedImage::create(bytes);
+
+  delete_blocks(image, 2, 2, 58);
+
+  const auto before = byte_frequencies(bytes);
+  const auto after = byte_frequencies(image.data());
+
+  for (std::size_t i = 0; i < before.size(); ++i) {
+    if (before[i] == 0) {
+      REQUIRE(after[i] == 0);
+    }
+  }
+}
+
+TEST_CASE("Block deletion removes exactly one contiguous block",
+          "[encoded-effects][delete-blocks]") {
+  std::vector<std::uint8_t> bytes(256);
+
+  for (std::size_t i = 0; i < bytes.size(); ++i) {
+    bytes[i] = static_cast<std::uint8_t>(i);
+  }
+
+  auto image = EncodedImage::create(bytes);
+
+  constexpr std::size_t block_size = 8;
+
+  delete_blocks(image, block_size, 1, 58);
+
+  const auto &data = image.data();
+
+  REQUIRE(data.size() == bytes.size() - block_size);
+
+  bool valid = false;
+
+  for (std::size_t start = 0; start <= bytes.size() - block_size; ++start) {
+    auto expected = bytes;
+
+    expected.erase(expected.begin() + start,
+                   expected.begin() + start + block_size);
+
+    if (data == expected) {
+      valid = true;
+      break;
+    }
+  }
+
+  REQUIRE(valid);
+}
+
+TEST_CASE("Block deletion supports non-divisible buffer sizes",
+          "[encoded-effects][delete-blocks]") {
+  auto image = EncodedImage::create({
+      0xAA,
+      0xAA,
+      0xAA,
+      0xAA,
+      0xAA,
+      0xAA,
+      0xAA,
+  });
+
+  const std::vector<std::uint8_t> expected{
+      0xAA,
+  };
+
+  delete_blocks(image, 3, 2, 58);
+
+  REQUIRE(image.data() == expected);
+}
+
+TEST_CASE("Block deletion only removes bytes within the given range",
+          "[encoded-effects][delete-blocks][range]") {
+  auto image = EncodedImage::create({
+      0x00,
+      0x11,
+      0x22,
+      0x33,
+      0x44,
+      0x55,
+  });
+
+  const std::vector<std::uint8_t> expected{
+      0x00,
+      0x11,
+      0x44,
+      0x55,
+  };
+
+  delete_blocks(image, 2, 1, 58, ByteRange{2, 4});
+
+  REQUIRE(image.data() == expected);
+}
+
+TEST_CASE("Repeated block deletion preserves bytes outside the range",
+          "[encoded-effects][delete-blocks][range]") {
+  std::vector<std::uint8_t> bytes(256);
+
+  for (std::size_t i = 0; i < bytes.size(); ++i) {
+    bytes[i] = static_cast<std::uint8_t>(i);
+  }
+
+  auto image = EncodedImage::create(bytes);
+
+  constexpr std::size_t begin = 32;
+  constexpr std::size_t end = 224;
+  constexpr std::size_t block_size = 8;
+  constexpr std::size_t count = 20;
+  constexpr std::size_t reduction = block_size * count;
+
+  delete_blocks(image, block_size, count, 58, ByteRange{begin, end});
+
+  const auto &data = image.data();
+
+  REQUIRE(data.size() == bytes.size() - reduction);
+
+  for (std::size_t i = 0; i < begin; ++i) {
+    REQUIRE(data[i] == bytes[i]);
+  }
+
+  for (std::size_t i = end; i < bytes.size(); ++i) {
+    REQUIRE(data[i - reduction] == bytes[i]);
+  }
+
+  for (std::size_t i = begin; i < end - reduction; ++i) {
+    const auto match =
+        std::find(bytes.begin() + begin, bytes.begin() + end, data[i]);
+
+    REQUIRE(match != bytes.begin() + end);
+  }
+}
+
+TEST_CASE("Block deletion shrinks the active byte range",
+          "[encoded-effects][delete-blocks][range]") {
+  std::vector<std::uint8_t> bytes(64);
+
+  for (std::size_t i = 0; i < bytes.size(); ++i) {
+    bytes[i] = static_cast<std::uint8_t>(i);
+  }
+
+  auto image = EncodedImage::create(bytes);
+
+  constexpr std::size_t begin = 8;
+  constexpr std::size_t initial_end = 56;
+  constexpr std::size_t block_size = 4;
+  constexpr std::size_t count = 10;
+
+  delete_blocks(image, block_size, count, 58, ByteRange{begin, initial_end});
+
+  auto expected = bytes;
+
+  std::mt19937 generator(58);
+
+  std::size_t end = initial_end;
+
+  for (std::size_t i = 0; i < count; ++i) {
+    std::uniform_int_distribution<std::size_t> position(begin,
+                                                        end - block_size);
+
+    const auto start = position(generator);
+
+    expected.erase(expected.begin() + start,
+                   expected.begin() + start + block_size);
+
+    end -= block_size;
+  }
+
+  REQUIRE(image.data() == expected);
+}
+
+TEST_CASE("Repeated block deletion can remove an entire explicit range",
+          "[encoded-effects][delete-blocks][range]") {
+  auto image = EncodedImage::create({
+      0x00,
+      0x11,
+      0x22,
+      0x33,
+      0x44,
+      0x55,
+      0x66,
+      0x77,
+      0x88,
+      0x99,
+  });
+
+  const std::vector<std::uint8_t> expected{
+      0x00,
+      0x11,
+      0x88,
+      0x99,
+  };
+
+  delete_blocks(image, 2, 3, 58, ByteRange{2, 8});
+
+  REQUIRE(image.data() == expected);
+}
+
+TEST_CASE("Block deletion supports ranges at buffer boundaries",
+          "[encoded-effects][delete-blocks][range]") {
+  auto image = EncodedImage::create({
+      0x00,
+      0x11,
+      0x22,
+      0x33,
+  });
+
+  SECTION("Range at beginning") {
+    const std::vector<std::uint8_t> expected{
+        0x22,
+        0x33,
+    };
+
+    delete_blocks(image, 2, 1, 58, ByteRange{0, 2});
+
+    REQUIRE(image.data() == expected);
+  }
+
+  SECTION("Range at end") {
+    const std::vector<std::uint8_t> expected{
+        0x00,
+        0x11,
+    };
+
+    delete_blocks(image, 2, 1, 58, ByteRange{2, 4});
+
+    REQUIRE(image.data() == expected);
+  }
+}
+
+TEST_CASE("Explicit full range is equivalent to default deletion range",
+          "[encoded-effects][delete-blocks][range]") {
+  std::vector<std::uint8_t> bytes(256);
+
+  for (std::size_t i = 0; i < bytes.size(); ++i) {
+    bytes[i] = static_cast<std::uint8_t>(i);
+  }
+
+  auto first = EncodedImage::create(bytes);
+  auto second = EncodedImage::create(bytes);
+
+  delete_blocks(first, 8, 20, 58);
+
+  delete_blocks(second, 8, 20, 58, ByteRange{0, bytes.size()});
+
+  REQUIRE(first.data() == second.data());
+}
+
+TEST_CASE("Block deletion supports empty ranges with zero count",
+          "[encoded-effects][delete-blocks][range]") {
+  const std::vector<std::uint8_t> bytes{
+      0x00,
+      0x11,
+      0x22,
+  };
+
+  auto image = EncodedImage::create(bytes);
+
+  SECTION("Empty range at beginning") {
+    delete_blocks(image, 1, 0, 58, ByteRange{0, 0});
+
+    REQUIRE(image.data() == bytes);
+  }
+
+  SECTION("Empty range in middle") {
+    delete_blocks(image, 1, 0, 58, ByteRange{1, 1});
+
+    REQUIRE(image.data() == bytes);
+  }
+
+  SECTION("Empty range at end") {
+    delete_blocks(image, 1, 0, 58, ByteRange{3, 3});
+
+    REQUIRE(image.data() == bytes);
+  }
+}
+
+TEST_CASE("Block deletion supports empty buffers with zero count",
+          "[encoded-effects][delete-blocks]") {
+  auto image = EncodedImage::create({});
+
+  SECTION("Default range") {
+    delete_blocks(image, 1, 0, 58);
+
+    REQUIRE(image.data().empty());
+  }
+
+  SECTION("Explicit empty range") {
+    delete_blocks(image, 1, 0, 58, ByteRange{0, 0});
+
+    REQUIRE(image.data().empty());
+  }
+}
+
+TEST_CASE("Block deletion rejects zero block size",
+          "[encoded-effects][delete-blocks][validation]") {
+  auto image = EncodedImage::create({
+      0x00,
+      0x11,
+      0x22,
+      0x33,
+  });
+
+  REQUIRE_THROWS_AS(delete_blocks(image, 0, 1, 58), std::invalid_argument);
+}
+
+TEST_CASE("Block deletion rejects insufficient range capacity",
+          "[encoded-effects][delete-blocks][validation]") {
+  auto image = EncodedImage::create({
+      0x00,
+      0x11,
+      0x22,
+      0x33,
+  });
+
+  SECTION("Block size exceeds buffer size") {
+    REQUIRE_THROWS_AS(delete_blocks(image, 5, 1, 58), std::invalid_argument);
+  }
+
+  SECTION("Block size exceeds explicit range size") {
+    REQUIRE_THROWS_AS(delete_blocks(image, 3, 1, 58, ByteRange{1, 3}),
+                      std::invalid_argument);
+  }
+
+  SECTION("Total deletion size exceeds buffer size") {
+    REQUIRE_THROWS_AS(delete_blocks(image, 2, 3, 58), std::invalid_argument);
+  }
+
+  SECTION("Total deletion size exceeds explicit range size") {
+    REQUIRE_THROWS_AS(delete_blocks(image, 2, 2, 58, ByteRange{1, 3}),
+                      std::invalid_argument);
+  }
+
+  SECTION("Empty range") {
+    REQUIRE_THROWS_AS(delete_blocks(image, 1, 1, 58, ByteRange{2, 2}),
+                      std::invalid_argument);
+  }
+
+  SECTION("Maximum representable block size") {
+    REQUIRE_THROWS_AS(
+        delete_blocks(image, std::numeric_limits<std::size_t>::max(), 1, 58),
+        std::invalid_argument);
+  }
+}
+
+TEST_CASE("Block deletion rejects empty buffers with nonzero count",
+          "[encoded-effects][delete-blocks][validation]") {
+  auto image = EncodedImage::create({});
+
+  REQUIRE_THROWS_AS(delete_blocks(image, 1, 1, 58), std::invalid_argument);
+}
+
+TEST_CASE("Block deletion rejects reversed ranges",
+          "[encoded-effects][delete-blocks][validation]") {
+  auto image = EncodedImage::create({
+      0x00,
+      0x11,
+      0x22,
+      0x33,
+  });
+
+  REQUIRE_THROWS_AS(delete_blocks(image, 1, 1, 58, ByteRange{3, 1}),
+                    std::invalid_argument);
+}
+
+TEST_CASE("Block deletion rejects out-of-bounds ranges",
+          "[encoded-effects][delete-blocks][validation]") {
+  auto image = EncodedImage::create({
+      0x00,
+      0x11,
+      0x22,
+      0x33,
+  });
+
+  SECTION("End exceeds buffer size") {
+    REQUIRE_THROWS_AS(delete_blocks(image, 1, 1, 58, ByteRange{0, 5}),
+                      std::out_of_range);
+  }
+
+  SECTION("Entire range exceeds buffer size") {
+    REQUIRE_THROWS_AS(delete_blocks(image, 1, 1, 58, ByteRange{5, 7}),
+                      std::out_of_range);
+  }
+
+  SECTION("Empty range exceeds buffer size") {
+    REQUIRE_THROWS_AS(delete_blocks(image, 1, 1, 58, ByteRange{5, 5}),
+                      std::out_of_range);
+  }
+
+  SECTION("Maximum representable range endpoint") {
+    REQUIRE_THROWS_AS(
+        delete_blocks(image, 1, 1, 58,
+                      ByteRange{0, std::numeric_limits<std::size_t>::max()}),
+        std::out_of_range);
+  }
+}
+
+TEST_CASE("Block deletion rejects overflowing deletion sizes",
+          "[encoded-effects][delete-blocks][validation]") {
+  auto image = EncodedImage::create({
+      0x00,
+      0x11,
+      0x22,
+      0x33,
+  });
+
+  SECTION("Maximum representable count") {
+    REQUIRE_THROWS_AS(
+        delete_blocks(image, 1, std::numeric_limits<std::size_t>::max(), 58),
+        std::invalid_argument);
+  }
+
+  SECTION("Count would overflow multiplication") {
+    const auto count = std::numeric_limits<std::size_t>::max() / 2 + 1;
+
+    REQUIRE_THROWS_AS(delete_blocks(image, 2, count, 58),
+                      std::invalid_argument);
+  }
+
+  SECTION("Block size would overflow multiplication") {
+    const auto block_size = std::numeric_limits<std::size_t>::max() / 2 + 1;
+
+    REQUIRE_THROWS_AS(delete_blocks(image, block_size, 2, 58),
+                      std::invalid_argument);
+  }
+
+  SECTION("Maximum block size and count") {
+    const auto maximum = std::numeric_limits<std::size_t>::max();
+
+    REQUIRE_THROWS_AS(delete_blocks(image, maximum, maximum, 58),
+                      std::invalid_argument);
+  }
+}
+
+TEST_CASE("Block deletion validates arguments before zero count return",
+          "[encoded-effects][delete-blocks][validation]") {
+  auto image = EncodedImage::create({
+      0x00,
+      0x11,
+      0x22,
+      0x33,
+  });
+
+  SECTION("Zero block size") {
+    REQUIRE_THROWS_AS(delete_blocks(image, 0, 0, 58), std::invalid_argument);
+  }
+
+  SECTION("Reversed range") {
+    REQUIRE_THROWS_AS(delete_blocks(image, 1, 0, 58, ByteRange{3, 1}),
+                      std::invalid_argument);
+  }
+
+  SECTION("Out-of-bounds range") {
+    REQUIRE_THROWS_AS(delete_blocks(image, 1, 0, 58, ByteRange{0, 5}),
+                      std::out_of_range);
+  }
+}
+
+TEST_CASE("Block deletion skips capacity validation with zero count",
+          "[encoded-effects][delete-blocks][validation]") {
+  const std::vector<std::uint8_t> bytes{
+      0x00,
+      0x11,
+      0x22,
+      0x33,
+  };
+
+  auto image = EncodedImage::create(bytes);
+
+  SECTION("Block size exceeds range capacity") {
+    delete_blocks(image, 100, 0, 58);
+
+    REQUIRE(image.data() == bytes);
+  }
+
+  SECTION("Maximum representable block size") {
+    delete_blocks(image, std::numeric_limits<std::size_t>::max(), 0, 58);
+
+    REQUIRE(image.data() == bytes);
+  }
+}
+
+TEST_CASE("Block deletion leaves data unchanged on validation failure",
+          "[encoded-effects][delete-blocks][validation]") {
+  const std::vector<std::uint8_t> bytes{
+      0x00,
+      0x11,
+      0x22,
+      0x33,
+  };
+
+  auto image = EncodedImage::create(bytes);
+
+  SECTION("Zero block size") {
+    REQUIRE_THROWS_AS(delete_blocks(image, 0, 1, 58), std::invalid_argument);
+
+    REQUIRE(image.data() == bytes);
+  }
+
+  SECTION("Insufficient capacity") {
+    REQUIRE_THROWS_AS(delete_blocks(image, 5, 1, 58), std::invalid_argument);
+
+    REQUIRE(image.data() == bytes);
+  }
+
+  SECTION("Excessive deletion count") {
+    REQUIRE_THROWS_AS(delete_blocks(image, 2, 3, 58), std::invalid_argument);
+
+    REQUIRE(image.data() == bytes);
+  }
+
+  SECTION("Excessive deletion count within explicit range") {
+    REQUIRE_THROWS_AS(delete_blocks(image, 1, 3, 58, ByteRange{1, 3}),
+                      std::invalid_argument);
+
+    REQUIRE(image.data() == bytes);
+  }
+
+  SECTION("Reversed range") {
+    REQUIRE_THROWS_AS(delete_blocks(image, 1, 1, 58, ByteRange{3, 1}),
+                      std::invalid_argument);
+
+    REQUIRE(image.data() == bytes);
+  }
+
+  SECTION("Out-of-bounds range") {
+    REQUIRE_THROWS_AS(delete_blocks(image, 1, 1, 58, ByteRange{0, 5}),
+                      std::out_of_range);
+
+    REQUIRE(image.data() == bytes);
+  }
+
+  SECTION("Overflowing deletion size") {
+    REQUIRE_THROWS_AS(
+        delete_blocks(image, 2, std::numeric_limits<std::size_t>::max(), 58),
+        std::invalid_argument);
+
+    REQUIRE(image.data() == bytes);
+  }
+}
