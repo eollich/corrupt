@@ -16,6 +16,7 @@ add_library(corrupt_core STATIC
   src/effects.cc
   src/encoded_effects.cc
   src/pipeline.cc
+  src/encoded_pipeline.cc
 )
 
 target_compile_features(corrupt_core PUBLIC cxx_std_20)
