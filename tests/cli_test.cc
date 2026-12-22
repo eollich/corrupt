@@ -2400,3 +2400,795 @@ TEST_CASE("CLI delegates buffer-dependent range validation to core",
   REQUIRE(effect.range->begin == 1000000);
   REQUIRE(effect.range->end == 2000000);
 }
+
+TEST_CASE("CLI parses JPEG bit flipping defaults", "[cli][jpeg][encoded]") {
+  const auto options = parse({
+      "corrupt",
+      "input.jpg",
+      "output.jpg",
+      "flip-jpeg-bits",
+  });
+
+  REQUIRE(options.input == "input.jpg");
+  REQUIRE(options.output == "output.jpg");
+  REQUIRE(options.pipeline.size() == 1);
+
+  const auto &effect =
+      get_encoded_effect<FlipJpegBitsEffect>(options.pipeline.front());
+
+  REQUIRE(effect.probability == 0.0001);
+  REQUIRE(effect.seed == 58);
+}
+
+TEST_CASE("CLI parses custom JPEG bit flipping options",
+          "[cli][jpeg][encoded]") {
+  const auto options = parse({
+      "corrupt",
+      "input.jpg",
+      "output.jpg",
+      "flip-jpeg-bits",
+      "--probability",
+      "0.025",
+      "--seed",
+      "123",
+  });
+
+  REQUIRE(options.pipeline.size() == 1);
+
+  const auto &effect =
+      get_encoded_effect<FlipJpegBitsEffect>(options.pipeline.front());
+
+  REQUIRE(effect.probability == 0.025);
+  REQUIRE(effect.seed == 123);
+}
+
+TEST_CASE("CLI parses JPEG byte replacement defaults", "[cli][jpeg][encoded]") {
+  const auto options = parse({
+      "corrupt",
+      "input.jpg",
+      "output.jpg",
+      "replace-jpeg-bytes",
+  });
+
+  REQUIRE(options.pipeline.size() == 1);
+
+  const auto &effect =
+      get_encoded_effect<ReplaceJpegBytesEffect>(options.pipeline.front());
+
+  REQUIRE(effect.probability == 0.001);
+  REQUIRE(effect.seed == 58);
+}
+
+TEST_CASE("CLI parses custom JPEG byte replacement options",
+          "[cli][jpeg][encoded]") {
+  const auto options = parse({
+      "corrupt",
+      "input.jpg",
+      "output.jpg",
+      "replace-jpeg-bytes",
+      "--probability",
+      "0.05",
+      "--seed",
+      "123",
+  });
+
+  REQUIRE(options.pipeline.size() == 1);
+
+  const auto &effect =
+      get_encoded_effect<ReplaceJpegBytesEffect>(options.pipeline.front());
+
+  REQUIRE(effect.probability == 0.05);
+  REQUIRE(effect.seed == 123);
+}
+
+TEST_CASE("CLI accepts JPEG effect options in arbitrary order",
+          "[cli][jpeg][configuration]") {
+  const auto options = parse({
+      "corrupt",
+      "input.jpg",
+      "output.jpg",
+      "flip-jpeg-bits",
+      "--seed",
+      "123",
+      "--probability",
+      "0.25",
+  });
+
+  const auto &effect =
+      get_encoded_effect<FlipJpegBitsEffect>(options.pipeline.front());
+
+  REQUIRE(effect.probability == 0.25);
+  REQUIRE(effect.seed == 123);
+}
+
+TEST_CASE("CLI parses zero probability JPEG effects",
+          "[cli][jpeg][configuration]") {
+  const auto options = parse({
+      "corrupt",
+      "input.jpg",
+      "output.jpg",
+      "flip-jpeg-bits",
+      "--probability",
+      "0",
+      "--then",
+      "replace-jpeg-bytes",
+      "--probability",
+      "0",
+  });
+
+  REQUIRE(options.pipeline.size() == 2);
+
+  REQUIRE(
+      get_encoded_effect<FlipJpegBitsEffect>(options.pipeline[0]).probability ==
+      0.0);
+
+  REQUIRE(get_encoded_effect<ReplaceJpegBytesEffect>(options.pipeline[1])
+              .probability == 0.0);
+}
+
+TEST_CASE("CLI parses maximum probability JPEG effects",
+          "[cli][jpeg][configuration]") {
+  const auto options = parse({
+      "corrupt",
+      "input.jpg",
+      "output.jpg",
+      "flip-jpeg-bits",
+      "--probability",
+      "1",
+      "--then",
+      "replace-jpeg-bytes",
+      "--probability",
+      "1",
+  });
+
+  REQUIRE(options.pipeline.size() == 2);
+
+  REQUIRE(
+      get_encoded_effect<FlipJpegBitsEffect>(options.pipeline[0]).probability ==
+      1.0);
+
+  REQUIRE(get_encoded_effect<ReplaceJpegBytesEffect>(options.pipeline[1])
+              .probability == 1.0);
+}
+
+TEST_CASE("CLI parses scientific notation for JPEG probabilities",
+          "[cli][jpeg][configuration]") {
+  const auto options = parse({
+      "corrupt",
+      "input.jpg",
+      "output.jpg",
+      "flip-jpeg-bits",
+      "--probability",
+      "1e-5",
+      "--then",
+      "replace-jpeg-bytes",
+      "--probability",
+      "2e-4",
+  });
+
+  REQUIRE(options.pipeline.size() == 2);
+
+  REQUIRE(
+      get_encoded_effect<FlipJpegBitsEffect>(options.pipeline[0]).probability ==
+      0.00001);
+
+  REQUIRE(get_encoded_effect<ReplaceJpegBytesEffect>(options.pipeline[1])
+              .probability == 0.0002);
+}
+
+TEST_CASE("CLI parses multiple JPEG effects", "[cli][jpeg][pipeline]") {
+  const auto options = parse({
+      "corrupt",
+      "input.jpg",
+      "output.jpg",
+      "flip-jpeg-bits",
+      "--probability",
+      "0.01",
+      "--seed",
+      "58",
+      "--then",
+      "replace-jpeg-bytes",
+      "--probability",
+      "0.02",
+      "--seed",
+      "123",
+      "--then",
+      "flip-jpeg-bits",
+      "--probability",
+      "0.03",
+  });
+
+  REQUIRE(options.pipeline.size() == 3);
+
+  const auto &first =
+      get_encoded_effect<FlipJpegBitsEffect>(options.pipeline[0]);
+
+  const auto &second =
+      get_encoded_effect<ReplaceJpegBytesEffect>(options.pipeline[1]);
+
+  const auto &third =
+      get_encoded_effect<FlipJpegBitsEffect>(options.pipeline[2]);
+
+  REQUIRE(first.probability == 0.01);
+  REQUIRE(first.seed == 58);
+
+  REQUIRE(second.probability == 0.02);
+  REQUIRE(second.seed == 123);
+
+  REQUIRE(third.probability == 0.03);
+  REQUIRE(third.seed == 58);
+}
+
+TEST_CASE("CLI combines raw and JPEG-aware encoded effects",
+          "[cli][jpeg][mixed]") {
+  const auto options = parse({
+      "corrupt",
+      "input.jpg",
+      "output.jpg",
+      "flip-encoded-bits",
+      "--probability",
+      "0.001",
+      "--begin",
+      "100",
+      "--end",
+      "200",
+      "--then",
+      "flip-jpeg-bits",
+      "--probability",
+      "0.01",
+      "--then",
+      "replace-jpeg-bytes",
+      "--probability",
+      "0.02",
+  });
+
+  REQUIRE(options.pipeline.size() == 3);
+
+  const auto &raw =
+      get_encoded_effect<FlipEncodedBitsEffect>(options.pipeline[0]);
+
+  const auto &flip =
+      get_encoded_effect<FlipJpegBitsEffect>(options.pipeline[1]);
+
+  const auto &replace =
+      get_encoded_effect<ReplaceJpegBytesEffect>(options.pipeline[2]);
+
+  REQUIRE(raw.probability == 0.001);
+  REQUIRE(raw.range.has_value());
+  REQUIRE(raw.range->begin == 100);
+  REQUIRE(raw.range->end == 200);
+
+  REQUIRE(flip.probability == 0.01);
+  REQUIRE(replace.probability == 0.02);
+}
+
+TEST_CASE("CLI parses JPEG encoding followed by JPEG corruption",
+          "[cli][jpeg][transition]") {
+  const auto options = parse({
+      "corrupt",
+      "input.png",
+      "output.jpg",
+      "encode",
+      "--format",
+      "jpeg",
+      "--quality",
+      "85",
+      "--then",
+      "flip-jpeg-bits",
+      "--probability",
+      "0.01",
+  });
+
+  REQUIRE(options.pipeline.size() == 2);
+
+  REQUIRE(std::holds_alternative<EncodeStep>(options.pipeline[0]));
+
+  const auto &step = std::get<EncodeStep>(options.pipeline[0]);
+
+  REQUIRE(std::holds_alternative<JpegEncoding>(step.encoding));
+  REQUIRE(std::get<JpegEncoding>(step.encoding).quality == 85);
+
+  const auto &effect =
+      get_encoded_effect<FlipJpegBitsEffect>(options.pipeline[1]);
+
+  REQUIRE(effect.probability == 0.01);
+  REQUIRE(effect.seed == 58);
+}
+
+TEST_CASE("CLI parses JPEG corruption followed by decoding",
+          "[cli][jpeg][transition]") {
+  const auto options = parse({
+      "corrupt",
+      "input.jpg",
+      "output.png",
+      "replace-jpeg-bytes",
+      "--probability",
+      "0.001",
+      "--then",
+      "decode",
+  });
+
+  REQUIRE(options.pipeline.size() == 2);
+
+  const auto &effect =
+      get_encoded_effect<ReplaceJpegBytesEffect>(options.pipeline[0]);
+
+  REQUIRE(effect.probability == 0.001);
+  REQUIRE(effect.seed == 58);
+
+  REQUIRE(std::holds_alternative<DecodeStep>(options.pipeline[1]));
+}
+
+TEST_CASE("CLI combines decoded and JPEG-aware effects", "[cli][jpeg][mixed]") {
+  const auto options = parse({
+      "corrupt",       "input.png", "output.jpg", "invert",
+      "--then",        "shift-rb",  "--offset",   "10",
+      "--then",        "encode",    "--format",   "jpeg",
+      "--quality",     "90",        "--then",     "flip-jpeg-bits",
+      "--probability", "0.001",     "--then",     "replace-jpeg-bytes",
+      "--probability", "0.002",     "--seed",     "123",
+  });
+
+  REQUIRE(options.pipeline.size() == 5);
+
+  REQUIRE(std::holds_alternative<Effect>(options.pipeline[0]));
+
+  REQUIRE(std::holds_alternative<InvertEffect>(
+      std::get<Effect>(options.pipeline[0])));
+
+  const auto &shift = get_decoded_effect<ShiftRBEffect>(options.pipeline[1]);
+
+  REQUIRE(shift.offset == 10);
+
+  REQUIRE(std::holds_alternative<EncodeStep>(options.pipeline[2]));
+
+  const auto &encoding = std::get<EncodeStep>(options.pipeline[2]).encoding;
+
+  REQUIRE(std::holds_alternative<JpegEncoding>(encoding));
+  REQUIRE(std::get<JpegEncoding>(encoding).quality == 90);
+
+  const auto &flip =
+      get_encoded_effect<FlipJpegBitsEffect>(options.pipeline[3]);
+
+  const auto &replace =
+      get_encoded_effect<ReplaceJpegBytesEffect>(options.pipeline[4]);
+
+  REQUIRE(flip.probability == 0.001);
+  REQUIRE(flip.seed == 58);
+
+  REQUIRE(replace.probability == 0.002);
+  REQUIRE(replace.seed == 123);
+}
+
+TEST_CASE("CLI supports JPEG corruption between representation transitions",
+          "[cli][jpeg][mixed]") {
+  const auto options = parse({
+      "corrupt",
+      "input.png",
+      "output.png",
+      "encode",
+      "--format",
+      "jpeg",
+      "--then",
+      "flip-jpeg-bits",
+      "--then",
+      "decode",
+      "--then",
+      "invert",
+      "--then",
+      "encode",
+      "--format",
+      "png",
+  });
+
+  REQUIRE(options.pipeline.size() == 5);
+
+  REQUIRE(std::holds_alternative<EncodeStep>(options.pipeline[0]));
+
+  REQUIRE(std::holds_alternative<JpegEncoding>(
+      std::get<EncodeStep>(options.pipeline[0]).encoding));
+
+  REQUIRE(
+      get_encoded_effect<FlipJpegBitsEffect>(options.pipeline[1]).probability ==
+      0.0001);
+
+  REQUIRE(std::holds_alternative<DecodeStep>(options.pipeline[2]));
+
+  REQUIRE(std::holds_alternative<Effect>(options.pipeline[3]));
+
+  REQUIRE(std::holds_alternative<InvertEffect>(
+      std::get<Effect>(options.pipeline[3])));
+
+  REQUIRE(std::holds_alternative<EncodeStep>(options.pipeline[4]));
+
+  REQUIRE(std::holds_alternative<PngEncoding>(
+      std::get<EncodeStep>(options.pipeline[4]).encoding));
+}
+
+TEST_CASE("CLI isolates options between JPEG effects",
+          "[cli][jpeg][pipeline]") {
+  const auto options = parse({
+      "corrupt",
+      "input.jpg",
+      "output.jpg",
+      "flip-jpeg-bits",
+      "--probability",
+      "0.5",
+      "--seed",
+      "123",
+      "--then",
+      "replace-jpeg-bytes",
+      "--then",
+      "flip-jpeg-bits",
+  });
+
+  REQUIRE(options.pipeline.size() == 3);
+
+  const auto &first =
+      get_encoded_effect<FlipJpegBitsEffect>(options.pipeline[0]);
+
+  const auto &second =
+      get_encoded_effect<ReplaceJpegBytesEffect>(options.pipeline[1]);
+
+  const auto &third =
+      get_encoded_effect<FlipJpegBitsEffect>(options.pipeline[2]);
+
+  REQUIRE(first.probability == 0.5);
+  REQUIRE(first.seed == 123);
+
+  REQUIRE(second.probability == 0.001);
+  REQUIRE(second.seed == 58);
+
+  REQUIRE(third.probability == 0.0001);
+  REQUIRE(third.seed == 58);
+}
+
+TEST_CASE("CLI rejects byte ranges for JPEG bit flipping",
+          "[cli][jpeg][validation]") {
+  REQUIRE_THROWS_AS(parse({
+                        "corrupt",
+                        "input.jpg",
+                        "output.jpg",
+                        "flip-jpeg-bits",
+                        "--begin",
+                        "100",
+                        "--end",
+                        "200",
+                    }),
+                    std::invalid_argument);
+}
+
+TEST_CASE("CLI rejects byte ranges for JPEG byte replacement",
+          "[cli][jpeg][validation]") {
+  REQUIRE_THROWS_AS(parse({
+                        "corrupt",
+                        "input.jpg",
+                        "output.jpg",
+                        "replace-jpeg-bytes",
+                        "--begin",
+                        "100",
+                        "--end",
+                        "200",
+                    }),
+                    std::invalid_argument);
+}
+
+TEST_CASE("CLI rejects individual byte range options for JPEG effects",
+          "[cli][jpeg][validation]") {
+  for (const auto *name : {"flip-jpeg-bits", "replace-jpeg-bytes"}) {
+    REQUIRE_THROWS_AS(parse({
+                          "corrupt",
+                          "input.jpg",
+                          "output.jpg",
+                          name,
+                          "--begin",
+                          "100",
+                      }),
+                      std::invalid_argument);
+
+    REQUIRE_THROWS_AS(parse({
+                          "corrupt",
+                          "input.jpg",
+                          "output.jpg",
+                          name,
+                          "--end",
+                          "200",
+                      }),
+                      std::invalid_argument);
+  }
+}
+
+TEST_CASE("CLI rejects unknown JPEG effect options",
+          "[cli][jpeg][validation]") {
+  for (const auto *name : {"flip-jpeg-bits", "replace-jpeg-bytes"}) {
+    REQUIRE_THROWS_AS(parse({
+                          "corrupt",
+                          "input.jpg",
+                          "output.jpg",
+                          name,
+                          "--unknown",
+                          "1",
+                      }),
+                      std::invalid_argument);
+  }
+}
+
+TEST_CASE("CLI rejects block options for JPEG effects",
+          "[cli][jpeg][validation]") {
+  for (const auto *name : {"flip-jpeg-bits", "replace-jpeg-bytes"}) {
+    REQUIRE_THROWS_AS(parse({
+                          "corrupt",
+                          "input.jpg",
+                          "output.jpg",
+                          name,
+                          "--block-size",
+                          "16",
+                      }),
+                      std::invalid_argument);
+
+    REQUIRE_THROWS_AS(parse({
+                          "corrupt",
+                          "input.jpg",
+                          "output.jpg",
+                          name,
+                          "--count",
+                          "2",
+                      }),
+                      std::invalid_argument);
+  }
+}
+
+TEST_CASE("CLI rejects encoding options for JPEG effects",
+          "[cli][jpeg][validation]") {
+  for (const auto *name : {"flip-jpeg-bits", "replace-jpeg-bytes"}) {
+    REQUIRE_THROWS_AS(parse({
+                          "corrupt",
+                          "input.jpg",
+                          "output.jpg",
+                          name,
+                          "--quality",
+                          "90",
+                      }),
+                      std::invalid_argument);
+
+    REQUIRE_THROWS_AS(parse({
+                          "corrupt",
+                          "input.jpg",
+                          "output.jpg",
+                          name,
+                          "--format",
+                          "jpeg",
+                      }),
+                      std::invalid_argument);
+  }
+}
+
+TEST_CASE("CLI rejects duplicate JPEG probability options",
+          "[cli][jpeg][validation]") {
+  for (const auto *name : {"flip-jpeg-bits", "replace-jpeg-bytes"}) {
+    REQUIRE_THROWS_AS(parse({
+                          "corrupt",
+                          "input.jpg",
+                          "output.jpg",
+                          name,
+                          "--probability",
+                          "0.1",
+                          "--probability",
+                          "0.2",
+                      }),
+                      std::invalid_argument);
+  }
+}
+
+TEST_CASE("CLI rejects duplicate JPEG seed options",
+          "[cli][jpeg][validation]") {
+  for (const auto *name : {"flip-jpeg-bits", "replace-jpeg-bytes"}) {
+    REQUIRE_THROWS_AS(parse({
+                          "corrupt",
+                          "input.jpg",
+                          "output.jpg",
+                          name,
+                          "--seed",
+                          "58",
+                          "--seed",
+                          "123",
+                      }),
+                      std::invalid_argument);
+  }
+}
+
+TEST_CASE("CLI rejects missing JPEG probability values",
+          "[cli][jpeg][validation]") {
+  for (const auto *name : {"flip-jpeg-bits", "replace-jpeg-bytes"}) {
+    REQUIRE_THROWS_AS(parse({
+                          "corrupt",
+                          "input.jpg",
+                          "output.jpg",
+                          name,
+                          "--probability",
+                      }),
+                      std::invalid_argument);
+  }
+}
+
+TEST_CASE("CLI rejects missing JPEG seed values", "[cli][jpeg][validation]") {
+  for (const auto *name : {"flip-jpeg-bits", "replace-jpeg-bytes"}) {
+    REQUIRE_THROWS_AS(parse({
+                          "corrupt",
+                          "input.jpg",
+                          "output.jpg",
+                          name,
+                          "--seed",
+                      }),
+                      std::invalid_argument);
+  }
+}
+
+TEST_CASE("CLI rejects malformed JPEG probabilities",
+          "[cli][jpeg][validation]") {
+  for (const auto *name : {"flip-jpeg-bits", "replace-jpeg-bytes"}) {
+    for (const auto *value : {"abc", "0.1abc", "", "0.1.2"}) {
+      REQUIRE_THROWS_AS(parse({
+                            "corrupt",
+                            "input.jpg",
+                            "output.jpg",
+                            name,
+                            "--probability",
+                            value,
+                        }),
+                        std::invalid_argument);
+    }
+  }
+}
+
+TEST_CASE("CLI rejects nonfinite JPEG probabilities",
+          "[cli][jpeg][validation]") {
+  for (const auto *name : {"flip-jpeg-bits", "replace-jpeg-bytes"}) {
+    for (const auto *value : {"nan", "inf", "-inf", "1e999"}) {
+      REQUIRE_THROWS_AS(parse({
+                            "corrupt",
+                            "input.jpg",
+                            "output.jpg",
+                            name,
+                            "--probability",
+                            value,
+                        }),
+                        std::invalid_argument);
+    }
+  }
+}
+
+TEST_CASE("CLI rejects malformed JPEG seeds", "[cli][jpeg][validation]") {
+  for (const auto *name : {"flip-jpeg-bits", "replace-jpeg-bytes"}) {
+    for (const auto *value : {"abc", "58abc", "58.5", ""}) {
+      REQUIRE_THROWS_AS(parse({
+                            "corrupt",
+                            "input.jpg",
+                            "output.jpg",
+                            name,
+                            "--seed",
+                            value,
+                        }),
+                        std::invalid_argument);
+    }
+  }
+}
+
+TEST_CASE("CLI rejects negative JPEG seeds", "[cli][jpeg][validation]") {
+  for (const auto *name : {"flip-jpeg-bits", "replace-jpeg-bytes"}) {
+    REQUIRE_THROWS_AS(parse({
+                          "corrupt",
+                          "input.jpg",
+                          "output.jpg",
+                          name,
+                          "--seed",
+                          "-1",
+                      }),
+                      std::invalid_argument);
+  }
+}
+
+TEST_CASE("CLI rejects overflowing JPEG seeds", "[cli][jpeg][validation]") {
+  for (const auto *name : {"flip-jpeg-bits", "replace-jpeg-bytes"}) {
+    REQUIRE_THROWS_AS(parse({
+                          "corrupt",
+                          "input.jpg",
+                          "output.jpg",
+                          name,
+                          "--seed",
+                          "4294967296",
+                      }),
+                      std::invalid_argument);
+  }
+}
+
+TEST_CASE("CLI accepts JPEG seed boundaries", "[cli][jpeg][configuration]") {
+  const auto options = parse({
+      "corrupt",
+      "input.jpg",
+      "output.jpg",
+      "flip-jpeg-bits",
+      "--seed",
+      "0",
+      "--then",
+      "replace-jpeg-bytes",
+      "--seed",
+      "4294967295",
+  });
+
+  REQUIRE(options.pipeline.size() == 2);
+
+  REQUIRE(get_encoded_effect<FlipJpegBitsEffect>(options.pipeline[0]).seed ==
+          0);
+
+  REQUIRE(
+      get_encoded_effect<ReplaceJpegBytesEffect>(options.pipeline[1]).seed ==
+      4294967295u);
+}
+
+TEST_CASE("CLI delegates JPEG probability bounds to core validation",
+          "[cli][jpeg][delegation]") {
+  const auto options = parse({
+      "corrupt",
+      "input.jpg",
+      "output.jpg",
+      "flip-jpeg-bits",
+      "--probability",
+      "-0.1",
+      "--then",
+      "replace-jpeg-bytes",
+      "--probability",
+      "1.1",
+  });
+
+  REQUIRE(options.pipeline.size() == 2);
+
+  REQUIRE(
+      get_encoded_effect<FlipJpegBitsEffect>(options.pipeline[0]).probability ==
+      -0.1);
+
+  REQUIRE(get_encoded_effect<ReplaceJpegBytesEffect>(options.pipeline[1])
+              .probability == 1.1);
+}
+
+TEST_CASE("CLI delegates JPEG format validation to core execution",
+          "[cli][jpeg][delegation]") {
+  const auto options = parse({
+      "corrupt",
+      "input.png",
+      "output.png",
+      "flip-jpeg-bits",
+  });
+
+  REQUIRE(options.input == "input.png");
+  REQUIRE(options.pipeline.size() == 1);
+
+  REQUIRE(
+      get_encoded_effect<FlipJpegBitsEffect>(options.pipeline[0]).probability ==
+      0.0001);
+}
+
+TEST_CASE("CLI does not insert implicit JPEG encoding transitions",
+          "[cli][jpeg][delegation]") {
+  const auto options = parse({
+      "corrupt",
+      "input.png",
+      "output.jpg",
+      "invert",
+      "--then",
+      "flip-jpeg-bits",
+  });
+
+  REQUIRE(options.pipeline.size() == 2);
+
+  REQUIRE(std::holds_alternative<Effect>(options.pipeline[0]));
+
+  REQUIRE(std::holds_alternative<InvertEffect>(
+      std::get<Effect>(options.pipeline[0])));
+
+  REQUIRE(std::holds_alternative<EncodedEffect>(options.pipeline[1]));
+
+  REQUIRE(
+      get_encoded_effect<FlipJpegBitsEffect>(options.pipeline[1]).probability ==
+      0.0001);
+}
