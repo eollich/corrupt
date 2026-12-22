@@ -71,6 +71,7 @@ if(BUILD_TESTING)
     tests/pipeline_test.cc
     tests/encoded_pipeline_test.cc
     tests/unified_pipeline_test.cc
+    tests/jpeg_test.cc
     tests/cli_test.cc
     src/cli.cc
   )
