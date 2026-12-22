@@ -12,3 +12,6 @@ compile_commands.json
 
 # Generated output
 /output/
+
+#WebAssembly build artifacts
+/build-wasm/

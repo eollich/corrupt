@@ -36,60 +36,91 @@ target_include_directories(corrupt_core SYSTEM PRIVATE
   external
 )
 
-add_executable(corrupt
-  src/main.cc
-  src/cli.cc
-)
-
-set_target_properties(corrupt PROPERTIES
-  CXX_EXTENSIONS OFF
-)
-
-target_link_libraries(corrupt PRIVATE
-  corrupt_core
-)
-
-include(CTest)
-
-if(BUILD_TESTING)
-  include(FetchContent)
-
-  FetchContent_Declare(
-    Catch2
-    GIT_REPOSITORY https://github.com/catchorg/Catch2.git
-    GIT_TAG v3.16.1
-    GIT_SHALLOW TRUE
+if(EMSCRIPTEN)
+  target_compile_options(corrupt_core PUBLIC
+    -fexceptions
   )
 
-  FetchContent_MakeAvailable(Catch2)
+  add_executable(corrupt_wasm
+    wasm/bindings.cc
+  )
 
-  add_executable(corrupt_tests
-    tests/image_test.cc
-    tests/encoded_image_test.cc
-    tests/encoding_test.cc
-    tests/effects_test.cc
-    tests/encoded_effects_test.cc
-    tests/pipeline_test.cc
-    tests/encoded_pipeline_test.cc
-    tests/unified_pipeline_test.cc
-    tests/jpeg_test.cc
-    tests/jpeg_effects_test.cc
-    tests/cli_test.cc
+  target_link_libraries(corrupt_wasm PRIVATE corrupt_core)
+
+  set_target_properties(corrupt_wasm PROPERTIES
+    CXX_EXTENSIONS OFF
+    OUTPUT_NAME corrupt
+    SUFFIX ".mjs"
+  )
+
+  target_link_options(corrupt_wasm PRIVATE
+    --bind
+    --no-entry
+    -fexceptions
+    -sMODULARIZE=1
+    -sEXPORT_ES6=1
+    -sEXPORT_NAME=createCorruptModule
+    -sALLOW_MEMORY_GROWTH=1
+    -sENVIRONMENT=web,worker,node
+  )
+
+else()
+
+  add_executable(corrupt
+    src/main.cc
     src/cli.cc
   )
-
-  set_target_properties(corrupt_tests PROPERTIES
+  
+  set_target_properties(corrupt PROPERTIES
     CXX_EXTENSIONS OFF
   )
-
-  target_link_libraries(corrupt_tests PRIVATE
+  
+  target_link_libraries(corrupt PRIVATE
     corrupt_core
-    Catch2::Catch2WithMain
   )
+  
+  include(CTest)
+  
+  if(BUILD_TESTING)
+    include(FetchContent)
+  
+    FetchContent_Declare(
+      Catch2
+      GIT_REPOSITORY https://github.com/catchorg/Catch2.git
+      GIT_TAG v3.16.1
+      GIT_SHALLOW TRUE
+    )
+  
+    FetchContent_MakeAvailable(Catch2)
+  
+    add_executable(corrupt_tests
+      tests/image_test.cc
+      tests/encoded_image_test.cc
+      tests/encoding_test.cc
+      tests/effects_test.cc
+      tests/encoded_effects_test.cc
+      tests/pipeline_test.cc
+      tests/encoded_pipeline_test.cc
+      tests/unified_pipeline_test.cc
+      tests/jpeg_test.cc
+      tests/jpeg_effects_test.cc
+      tests/cli_test.cc
+      src/cli.cc
+    )
+  
+    set_target_properties(corrupt_tests PROPERTIES
+      CXX_EXTENSIONS OFF
+    )
+  
+    target_link_libraries(corrupt_tests PRIVATE
+      corrupt_core
+      Catch2::Catch2WithMain
+    )
+  
+    list(APPEND CMAKE_MODULE_PATH "${catch2_SOURCE_DIR}/extras")
+  
+    include(Catch)
 
-  list(APPEND CMAKE_MODULE_PATH "${catch2_SOURCE_DIR}/extras")
-
-  include(Catch)
-
-  catch_discover_tests(corrupt_tests)
+    catch_discover_tests(corrupt_tests)
+  endif()
 endif()
