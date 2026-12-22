@@ -1,6 +1,9 @@
 #include "encoded_effects.h"
 #include "encoded_image.h"
 #include "encoded_pipeline.h"
+#include "image.h"
+#include "jpeg.h"
+#include "jpeg_effects.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -8,6 +11,7 @@
 #include <cstdint>
 #include <limits>
 #include <stdexcept>
+#include <variant>
 #include <vector>
 
 using namespace corrupt;
@@ -22,6 +26,21 @@ std::vector<std::uint8_t> make_bytes(std::size_t size) {
   }
 
   return bytes;
+}
+
+EncodedImage make_jpeg_pipeline_image() {
+  std::vector<std::uint8_t> data{
+      0xFF, 0xD8, 0xFF, 0xDA, 0x00, 0x02,
+  };
+
+  for (std::size_t i = 0; i < 1024; ++i) {
+    data.push_back(static_cast<std::uint8_t>(i % 255));
+  }
+
+  data.push_back(0xFF);
+  data.push_back(0xD9);
+
+  return EncodedImage::create(data);
 }
 
 } // namespace
@@ -828,4 +847,224 @@ TEST_CASE("Encoded pipeline leaves image unchanged if first effect fails",
   REQUIRE_THROWS_AS(apply_pipeline(image, pipeline), std::invalid_argument);
 
   REQUIRE(image.data() == bytes);
+}
+
+TEST_CASE("Encoded pipeline dispatches JPEG bit flipping",
+          "[encoded-pipeline][jpeg][dispatch]") {
+  auto actual = make_jpeg_pipeline_image();
+  auto expected = actual;
+
+  flip_jpeg_bits(expected, 0.25, 58);
+
+  apply_effect(actual, FlipJpegBitsEffect{0.25, 58});
+
+  REQUIRE(actual.data() == expected.data());
+}
+
+TEST_CASE("Encoded pipeline dispatches JPEG byte replacement",
+          "[encoded-pipeline][jpeg][dispatch]") {
+  auto actual = make_jpeg_pipeline_image();
+  auto expected = actual;
+
+  replace_jpeg_bytes(expected, 0.25, 58);
+
+  apply_effect(actual, ReplaceJpegBytesEffect{0.25, 58});
+
+  REQUIRE(actual.data() == expected.data());
+}
+
+TEST_CASE("Encoded pipeline forwards JPEG bit flipping configuration",
+          "[encoded-pipeline][jpeg][configuration]") {
+  for (const double probability : {0.0, 0.1, 0.5, 1.0}) {
+    auto actual = make_jpeg_pipeline_image();
+    auto expected = actual;
+
+    flip_jpeg_bits(expected, probability, 123);
+
+    apply_effect(actual, FlipJpegBitsEffect{probability, 123});
+
+    REQUIRE(actual.data() == expected.data());
+  }
+}
+
+TEST_CASE("Encoded pipeline forwards JPEG byte replacement configuration",
+          "[encoded-pipeline][jpeg][configuration]") {
+  for (const double probability : {0.0, 0.1, 0.5, 1.0}) {
+    auto actual = make_jpeg_pipeline_image();
+    auto expected = actual;
+
+    replace_jpeg_bytes(expected, probability, 123);
+
+    apply_effect(actual, ReplaceJpegBytesEffect{probability, 123});
+
+    REQUIRE(actual.data() == expected.data());
+  }
+}
+
+TEST_CASE("Encoded pipeline executes multiple JPEG effects",
+          "[encoded-pipeline][jpeg][execution]") {
+  auto actual = make_jpeg_pipeline_image();
+  auto expected = actual;
+
+  flip_jpeg_bits(expected, 0.25, 58);
+  replace_jpeg_bytes(expected, 0.5, 123);
+  flip_jpeg_bits(expected, 0.1, 58);
+
+  const EncodedPipeline pipeline{
+      FlipJpegBitsEffect{0.25, 58},
+      ReplaceJpegBytesEffect{0.5, 123},
+      FlipJpegBitsEffect{0.1, 58},
+  };
+
+  apply_pipeline(actual, pipeline);
+
+  REQUIRE(actual.data() == expected.data());
+}
+
+TEST_CASE("Encoded pipeline preserves JPEG effect execution order",
+          "[encoded-pipeline][jpeg][execution]") {
+  auto first = make_jpeg_pipeline_image();
+  auto second = first;
+
+  const EncodedPipeline forward{
+      FlipJpegBitsEffect{1.0, 58},
+      ReplaceJpegBytesEffect{1.0, 123},
+  };
+
+  const EncodedPipeline reverse{
+      ReplaceJpegBytesEffect{1.0, 123},
+      FlipJpegBitsEffect{1.0, 58},
+  };
+
+  apply_pipeline(first, forward);
+  apply_pipeline(second, reverse);
+
+  REQUIRE(first.data() != second.data());
+}
+
+TEST_CASE("Encoded pipeline combines raw and JPEG-aware effects",
+          "[encoded-pipeline][jpeg][mixed]") {
+  auto actual = make_jpeg_pipeline_image();
+  auto expected = actual;
+
+  const ByteRange range{7, 8};
+
+  flip_encoded_bits(expected, 1.0, 58, range);
+  flip_jpeg_bits(expected, 0.25, 123);
+  replace_jpeg_bytes(expected, 0.5, 58);
+
+  const EncodedPipeline pipeline{
+      FlipEncodedBitsEffect{1.0, 58, range},
+      FlipJpegBitsEffect{0.25, 123},
+      ReplaceJpegBytesEffect{0.5, 58},
+  };
+
+  apply_pipeline(actual, pipeline);
+
+  REQUIRE(actual.data() == expected.data());
+  REQUIRE_NOTHROW(parse_jpeg(actual));
+}
+
+TEST_CASE("Encoded pipeline reparses JPEG after buffer resizing",
+          "[encoded-pipeline][jpeg][mixed]") {
+  auto actual = make_jpeg_pipeline_image();
+  auto expected = actual;
+
+  const ByteRange range{6, 70};
+
+  duplicate_blocks(expected, 8, 2, 58, range);
+  flip_jpeg_bits(expected, 0.25, 123);
+
+  const EncodedPipeline pipeline{
+      DuplicateBlocksEffect{8, 2, 58, range},
+      FlipJpegBitsEffect{0.25, 123},
+  };
+
+  const auto original_size = actual.data().size();
+
+  apply_pipeline(actual, pipeline);
+
+  REQUIRE(actual.data().size() == original_size + 16);
+  REQUIRE(actual.data() == expected.data());
+  REQUIRE_NOTHROW(parse_jpeg(actual));
+}
+
+TEST_CASE("Encoded JPEG pipeline is reusable and reproducible",
+          "[encoded-pipeline][jpeg][reproducibility]") {
+  auto first = make_jpeg_pipeline_image();
+  auto second = first;
+
+  const EncodedPipeline pipeline{
+      FlipJpegBitsEffect{0.25, 58},
+      ReplaceJpegBytesEffect{0.5, 123},
+  };
+
+  apply_pipeline(first, pipeline);
+  apply_pipeline(second, pipeline);
+
+  REQUIRE(first.data() == second.data());
+}
+
+TEST_CASE("Encoded pipeline propagates invalid JPEG probabilities",
+          "[encoded-pipeline][jpeg][validation]") {
+  auto image = make_jpeg_pipeline_image();
+  const auto original = image.data();
+
+  REQUIRE_THROWS_AS(apply_effect(image, FlipJpegBitsEffect{-0.1, 58}),
+                    std::invalid_argument);
+
+  REQUIRE_THROWS_AS(apply_effect(image, ReplaceJpegBytesEffect{1.1, 58}),
+                    std::invalid_argument);
+
+  REQUIRE(image.data() == original);
+}
+
+TEST_CASE("Encoded pipeline rejects JPEG effects on PNG data",
+          "[encoded-pipeline][jpeg][validation]") {
+  auto image = Image::create(1, 1, {100, 150, 200, 255}).encode(PngEncoding{});
+
+  const auto original = image.data();
+
+  REQUIRE_THROWS_AS(apply_effect(image, FlipJpegBitsEffect{0.25, 58}),
+                    std::invalid_argument);
+
+  REQUIRE_THROWS_AS(apply_effect(image, ReplaceJpegBytesEffect{0.25, 58}),
+                    std::invalid_argument);
+
+  REQUIRE(image.data() == original);
+}
+
+TEST_CASE("Encoded pipeline rejects JPEG damaged by earlier raw corruption",
+          "[encoded-pipeline][jpeg][validation]") {
+  auto image = make_jpeg_pipeline_image();
+  auto expected = image;
+
+  flip_encoded_bits(expected, 1.0, 58, ByteRange{0, 2});
+
+  const EncodedPipeline pipeline{
+      FlipEncodedBitsEffect{1.0, 58, ByteRange{0, 2}},
+      FlipJpegBitsEffect{0.25, 58},
+  };
+
+  REQUIRE_THROWS_AS(apply_pipeline(image, pipeline), std::invalid_argument);
+
+  REQUIRE(image.data() == expected.data());
+}
+
+TEST_CASE("Encoded JPEG pipeline stops after a failed effect",
+          "[encoded-pipeline][jpeg][validation]") {
+  auto image = make_jpeg_pipeline_image();
+  auto expected = image;
+
+  flip_jpeg_bits(expected, 0.25, 58);
+
+  const EncodedPipeline pipeline{
+      FlipJpegBitsEffect{0.25, 58},
+      ReplaceJpegBytesEffect{-0.1, 123},
+      FlipJpegBitsEffect{1.0, 58},
+  };
+
+  REQUIRE_THROWS_AS(apply_pipeline(image, pipeline), std::invalid_argument);
+
+  REQUIRE(image.data() == expected.data());
 }

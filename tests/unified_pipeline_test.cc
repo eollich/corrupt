@@ -5,6 +5,8 @@
 #include "image.h"
 #include "pipeline.h"
 #include "unified_pipeline.h"
+#include "jpeg.h"
+#include "jpeg_effects.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -40,6 +42,24 @@ Image make_image() {
 }
 
 EncodedImage make_encoded_image() { return make_image().encode(PngEncoding{}); }
+
+Image make_jpeg_unified_image() {
+  constexpr int width = 16;
+  constexpr int height = 16;
+
+  std::vector<std::uint8_t> data;
+
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) {
+      data.push_back(static_cast<std::uint8_t>(x * 16));
+      data.push_back(static_cast<std::uint8_t>(y * 16));
+      data.push_back(static_cast<std::uint8_t>((x + y) * 8));
+      data.push_back(255);
+    }
+  }
+
+  return Image::create(width, height, data);
+}
 
 } // namespace
 
@@ -983,4 +1003,191 @@ TEST_CASE("Unified pipeline preserves encoding configuration",
   const auto &encoding = std::get<JpegEncoding>(step.encoding);
 
   REQUIRE(encoding.quality == 75);
+}
+
+TEST_CASE("Unified pipeline dispatches JPEG bit flipping",
+          "[unified-pipeline][jpeg][dispatch]") {
+  auto expected = make_jpeg_unified_image().encode(JpegEncoding{90});
+
+  PipelineState state = expected;
+
+  flip_jpeg_bits(expected, 0.25, 58);
+
+  apply_step(state, EncodedEffect{FlipJpegBitsEffect{0.25, 58}});
+
+  REQUIRE(std::holds_alternative<EncodedImage>(state));
+  REQUIRE(std::get<EncodedImage>(state).data() == expected.data());
+}
+
+TEST_CASE("Unified pipeline dispatches JPEG byte replacement",
+          "[unified-pipeline][jpeg][dispatch]") {
+  auto expected = make_jpeg_unified_image().encode(JpegEncoding{90});
+
+  PipelineState state = expected;
+
+  replace_jpeg_bytes(expected, 0.25, 58);
+
+  apply_step(state, EncodedEffect{ReplaceJpegBytesEffect{0.25, 58}});
+
+  REQUIRE(std::holds_alternative<EncodedImage>(state));
+  REQUIRE(std::get<EncodedImage>(state).data() == expected.data());
+}
+
+TEST_CASE("Unified pipeline encodes JPEG before JPEG-aware corruption",
+          "[unified-pipeline][jpeg][transition]") {
+  auto image = make_jpeg_unified_image();
+
+  auto expected = image.encode(JpegEncoding{90});
+
+  flip_jpeg_bits(expected, 0.25, 58);
+  replace_jpeg_bytes(expected, 0.5, 123);
+
+  PipelineState state = image;
+
+  const UnifiedPipeline pipeline{
+      EncodeStep{JpegEncoding{90}},
+      EncodedEffect{FlipJpegBitsEffect{0.25, 58}},
+      EncodedEffect{ReplaceJpegBytesEffect{0.5, 123}},
+  };
+
+  apply_pipeline(state, pipeline);
+
+  REQUIRE(std::holds_alternative<EncodedImage>(state));
+  REQUIRE(std::get<EncodedImage>(state).data() == expected.data());
+}
+
+TEST_CASE("Unified pipeline combines decoded and JPEG-aware effects",
+          "[unified-pipeline][jpeg][mixed]") {
+  auto image = make_jpeg_unified_image();
+
+  auto decoded = image;
+
+  invert(decoded);
+
+  auto expected = decoded.encode(JpegEncoding{85});
+
+  flip_jpeg_bits(expected, 0.1, 58);
+  replace_jpeg_bytes(expected, 0.25, 123);
+
+  PipelineState state = image;
+
+  const UnifiedPipeline pipeline{
+      Effect{InvertEffect{}},
+      EncodeStep{JpegEncoding{85}},
+      EncodedEffect{FlipJpegBitsEffect{0.1, 58}},
+      EncodedEffect{ReplaceJpegBytesEffect{0.25, 123}},
+  };
+
+  apply_pipeline(state, pipeline);
+
+  REQUIRE(std::holds_alternative<EncodedImage>(state));
+  REQUIRE(std::get<EncodedImage>(state).data() == expected.data());
+}
+
+TEST_CASE("Unified pipeline decodes JPEG after zero probability corruption",
+          "[unified-pipeline][jpeg][transition]") {
+  auto encoded = make_jpeg_unified_image().encode(JpegEncoding{90});
+
+  const auto expected = encoded.decode();
+
+  PipelineState state = encoded;
+
+  const UnifiedPipeline pipeline{
+      EncodedEffect{FlipJpegBitsEffect{0.0, 58}},
+      EncodedEffect{ReplaceJpegBytesEffect{0.0, 123}},
+      DecodeStep{},
+  };
+
+  apply_pipeline(state, pipeline);
+
+  REQUIRE(std::holds_alternative<Image>(state));
+
+  const auto &actual = std::get<Image>(state);
+
+  REQUIRE(actual.width() == expected.width());
+  REQUIRE(actual.height() == expected.height());
+  REQUIRE(actual.data() == expected.data());
+}
+
+TEST_CASE("Unified pipeline converts PNG to JPEG before JPEG corruption",
+          "[unified-pipeline][jpeg][transition]") {
+  auto png = make_jpeg_unified_image().encode(PngEncoding{});
+
+  auto expected = png.decode().encode(JpegEncoding{75});
+
+  replace_jpeg_bytes(expected, 0.25, 58);
+
+  PipelineState state = png;
+
+  const UnifiedPipeline pipeline{
+      DecodeStep{},
+      EncodeStep{JpegEncoding{75}},
+      EncodedEffect{ReplaceJpegBytesEffect{0.25, 58}},
+  };
+
+  apply_pipeline(state, pipeline);
+
+  REQUIRE(std::holds_alternative<EncodedImage>(state));
+
+  const auto &actual = std::get<EncodedImage>(state);
+
+  REQUIRE(is_jpeg(actual));
+  REQUIRE(actual.data() == expected.data());
+}
+
+TEST_CASE("Unified pipeline rejects JPEG effects on decoded images",
+          "[unified-pipeline][jpeg][validation]") {
+  auto image = make_jpeg_unified_image();
+
+  PipelineState state = image;
+
+  REQUIRE_THROWS_AS(
+      apply_step(state, EncodedEffect{FlipJpegBitsEffect{0.25, 58}}),
+      std::invalid_argument);
+
+  REQUIRE_THROWS_AS(
+      apply_step(state, EncodedEffect{ReplaceJpegBytesEffect{0.25, 58}}),
+      std::invalid_argument);
+
+  REQUIRE(std::holds_alternative<Image>(state));
+  REQUIRE(std::get<Image>(state).data() == image.data());
+}
+
+TEST_CASE("Unified pipeline rejects JPEG effects on encoded PNG images",
+          "[unified-pipeline][jpeg][validation]") {
+  auto png = make_jpeg_unified_image().encode(PngEncoding{});
+
+  PipelineState state = png;
+
+  REQUIRE_THROWS_AS(
+      apply_step(state, EncodedEffect{FlipJpegBitsEffect{0.25, 58}}),
+      std::invalid_argument);
+
+  REQUIRE_THROWS_AS(
+      apply_step(state, EncodedEffect{ReplaceJpegBytesEffect{0.25, 58}}),
+      std::invalid_argument);
+
+  REQUIRE(std::holds_alternative<EncodedImage>(state));
+  REQUIRE(std::get<EncodedImage>(state).data() == png.data());
+}
+
+TEST_CASE("Unified pipeline preserves completed transitions after JPEG effect "
+          "failure",
+          "[unified-pipeline][jpeg][validation]") {
+  auto image = make_jpeg_unified_image();
+
+  const auto expected = image.encode(PngEncoding{});
+
+  PipelineState state = image;
+
+  const UnifiedPipeline pipeline{
+      EncodeStep{PngEncoding{}},
+      EncodedEffect{FlipJpegBitsEffect{0.25, 58}},
+      DecodeStep{},
+  };
+
+  REQUIRE_THROWS_AS(apply_pipeline(state, pipeline), std::invalid_argument);
+
+  REQUIRE(std::holds_alternative<EncodedImage>(state));
+  REQUIRE(std::get<EncodedImage>(state).data() == expected.data());
 }
