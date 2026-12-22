@@ -67,6 +67,7 @@ if(BUILD_TESTING)
     tests/effects_test.cc
     tests/encoded_effects_test.cc
     tests/pipeline_test.cc
+    tests/encoded_pipeline_test.cc
     tests/cli_test.cc
     src/cli.cc
   )
