@@ -245,6 +245,16 @@ EncodedEffect parse_encoded_effect(std::string_view name, Arguments &args) {
         .seed = get_number<std::uint32_t>(args, "--seed", 58),
         .range = parse_range(args),
     };
+  } else if (name == "flip-jpeg-bits") {
+    effect = FlipJpegBitsEffect{
+        .probability = get_number(args, "--probability", 0.0001),
+        .seed = get_number<std::uint32_t>(args, "--seed", 58),
+    };
+  } else if (name == "replace-jpeg-bytes") {
+    effect = ReplaceJpegBytesEffect{
+        .probability = get_number(args, "--probability", 0.001),
+        .seed = get_number<std::uint32_t>(args, "--seed", 58),
+    };
   } else {
     throw std::invalid_argument("Unknown encoded effect: " + std::string(name));
   }
@@ -269,7 +279,8 @@ PipelineStep parse_step(std::string_view name, Arguments args) {
 
   if (name == "flip-encoded-bits" || name == "replace-bytes" ||
       name == "swap-blocks" || name == "duplicate-blocks" ||
-      name == "delete-blocks") {
+      name == "delete-blocks" || name == "flip-jpeg-bits" ||
+      name == "replace-jpeg-bytes") {
     return parse_encoded_effect(name, args);
   }
   return parse_effect(name, args);
@@ -359,7 +370,7 @@ Decoded effects:
     --order <order>          Default: ascending
     --direction <direction>  Default: horizontal
 
-Encoded effects:
+Raw encoded effects:
   flip-encoded-bits
     --probability <number>   Default: 0.0001
 
@@ -378,13 +389,29 @@ Encoded effects:
     --block-size <integer>   Default: 16
     --count <integer>        Default: 1
 
-Shared encoded effect options:
+Shared raw encoded effect options:
     --seed <integer>         Default: 58
     --begin <integer>        Inclusive byte range start
     --end <integer>          Exclusive byte range end
 
   Both --begin and --end must be supplied together.
   If omitted, the entire encoded buffer is used.
+
+JPEG-aware effects:
+
+  flip-jpeg-bits
+    --probability <double>  Bit flip probability (default: 0.0001)
+    --seed <uint32>         Random seed (default: 58)
+
+  replace-jpeg-bytes
+    --probability <double>  Byte replacement probability (default: 0.001)
+    --seed <uint32>         Random seed (default: 58)
+
+  JPEG-aware effects require encoded JPEG input.
+  Only eligible entropy-coded scan bytes are modified.
+  JPEG headers, markers, and byte stuffing are preserved.
+  Byte range options are not supported.
+  Structural preservation does not guarantee successful decoding.
 
 Representation transitions:
   decode
