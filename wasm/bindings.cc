@@ -40,6 +40,14 @@ emscripten::val encoded_image_data(const EncodedImage &image) {
   return copy_to_js(image.data());
 }
 
+EncodedImage encode_png(const Image &image) {
+  return image.encode(PngEncoding{});
+}
+
+EncodedImage encode_jpeg(const Image &image, int quality) {
+  return image.encode(JpegEncoding{quality});
+}
+
 } // namespace
 
 } // namespace corrupt
@@ -54,7 +62,9 @@ EMSCRIPTEN_BINDINGS(corrupt_module) {
       .function("width", &Image::width)
       .function("height", &Image::height)
       .function("data", &image_data)
-      .function("savePng", &Image::save_png);
+      .function("savePng", &Image::save_png)
+      .function("encodePng", &encode_png)
+      .function("encodeJpeg", &encode_jpeg);
 
   class_<EncodedImage>("EncodedImage")
       .class_function("load", &EncodedImage::load)
