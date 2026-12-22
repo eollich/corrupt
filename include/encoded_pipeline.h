@@ -44,9 +44,20 @@ struct DeleteBlocksEffect {
   std::optional<ByteRange> range = std::nullopt;
 };
 
+struct FlipJpegBitsEffect {
+  double probability;
+  std::uint32_t seed;
+};
+
+struct ReplaceJpegBytesEffect {
+  double probability;
+  std::uint32_t seed;
+};
+
 using EncodedEffect =
     std::variant<FlipEncodedBitsEffect, ReplaceBytesEffect, SwapBlocksEffect,
-                 DuplicateBlocksEffect, DeleteBlocksEffect>;
+                 DuplicateBlocksEffect, DeleteBlocksEffect, FlipJpegBitsEffect,
+                 ReplaceJpegBytesEffect>;
 
 using EncodedPipeline = std::vector<EncodedEffect>;
 

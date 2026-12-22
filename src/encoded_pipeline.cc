@@ -1,6 +1,7 @@
 #include "encoded_pipeline.h"
 #include "encoded_effects.h"
 #include "encoded_image.h"
+#include "jpeg_effects.h"
 
 #include <type_traits>
 #include <variant>
@@ -26,6 +27,10 @@ void apply_effect(EncodedImage &image, const EncodedEffect &effect) {
         } else if constexpr (std::is_same_v<T, DeleteBlocksEffect>) {
           delete_blocks(image, config.block_size, config.count, config.seed,
                         config.range);
+        } else if constexpr (std::is_same_v<T, FlipJpegBitsEffect>) {
+          flip_jpeg_bits(image, config.probability, config.seed);
+        } else if constexpr (std::is_same_v<T, ReplaceJpegBytesEffect>) {
+          replace_jpeg_bytes(image, config.probability, config.seed);
         }
       },
       effect);
