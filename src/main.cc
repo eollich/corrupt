@@ -1,10 +1,14 @@
 #include "cli.h"
+#include "encoded_image.h"
+#include "encoded_pipeline.h"
 #include "image.h"
-#include "pipeline.h"
+#include "unified_pipeline.h"
 
 #include <exception>
 #include <iostream>
 #include <string_view>
+#include <type_traits>
+#include <variant>
 
 int main(int argc, char **argv) {
 
@@ -17,11 +21,30 @@ int main(int argc, char **argv) {
   try {
     const auto options = corrupt::parse_cli(argc, argv);
 
-    auto image = corrupt::Image::load(options.input);
+    const auto &first = options.pipeline.front();
 
-    corrupt::apply_pipeline(image, options.pipeline);
+    const bool starts_encoded =
+        std::holds_alternative<corrupt::EncodedEffect>(first) ||
+        std::holds_alternative<corrupt::DecodeStep>(first);
 
-    image.save_png(options.output);
+    corrupt::PipelineState state =
+        starts_encoded
+            ? corrupt::PipelineState{corrupt::EncodedImage::load(options.input)}
+            : corrupt::PipelineState{corrupt::Image::load(options.input)};
+
+    corrupt::apply_pipeline(state, options.pipeline);
+
+    std::visit(
+        [&options](const auto &image) {
+          using T = std::decay_t<decltype(image)>;
+
+          if constexpr (std::is_same_v<T, corrupt::Image>) {
+            image.save_png(options.output);
+          } else if constexpr (std::is_same_v<T, corrupt::EncodedImage>) {
+            image.save(options.output);
+          }
+        },
+        state);
 
     std::cout << "Saved image: " << options.output << '\n';
   } catch (const std::exception &e) {

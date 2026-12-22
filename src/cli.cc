@@ -1,12 +1,17 @@
 #include "cli.h"
 #include "effects.h"
+#include "encoded_effects.h"
+#include "encoded_pipeline.h"
+#include "image.h"
 #include "pipeline.h"
+#include "unified_pipeline.h"
 
 #include <charconv>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -87,6 +92,13 @@ std::string_view get_string(Arguments &args, std::string_view key,
   return value;
 }
 
+void validate_options(std::string_view name, const Arguments &args) {
+  if (!args.empty()) {
+    throw std::invalid_argument("Unknown option for " + std::string(name) +
+                                ": " + std::string(args.begin()->first));
+  }
+}
+
 ScanlineDirection parse_direction(std::string_view value) {
   if (value == "horizontal") {
     return ScanlineDirection::Horizontal;
@@ -113,17 +125,63 @@ bool parse_order(std::string_view value) {
   throw std::invalid_argument("Invalid sort order: " + std::string(value));
 }
 
-Effect parse_effect(std::string_view name, Arguments args) {
+std::optional<ByteRange> parse_range(Arguments &args) {
+  const bool has_begin = args.contains("--begin");
+  const bool has_end = args.contains("--end");
+
+  if (!has_begin && !has_end) {
+    return std::nullopt;
+  }
+
+  if (!has_begin || !has_end) {
+    throw std::invalid_argument("Byte range requires both --begin and --end");
+  }
+
+  const auto begin = get_number<std::size_t>(args, "--begin", 0);
+  const auto end = get_number<std::size_t>(args, "--end", 0);
+
+  if (begin > end) {
+    throw std::invalid_argument("Byte range begin must not exceed end");
+  }
+
+  return ByteRange{begin, end};
+}
+
+Encoding parse_encoding(Arguments &args) {
+  if (!args.contains("--format")) {
+    throw std::invalid_argument("Encode step requires --format");
+  }
+
+  const auto format = get_string(args, "--format", "");
+
+  Encoding encoding;
+
+  if (format == "png") {
+    encoding = PngEncoding{};
+  } else if (format == "jpeg") {
+    encoding = JpegEncoding{
+        .quality = get_number(args, "--quality", 90),
+    };
+  } else {
+    throw std::invalid_argument("Unknown encoding format: " +
+                                std::string(format));
+  }
+  validate_options("encode", args);
+
+  return encoding;
+}
+
+Effect parse_effect(std::string_view name, Arguments &args) {
   Effect effect;
 
   if (name == "invert") {
     effect = InvertEffect{};
   } else if (name == "flip-bits") {
-    effect =
-        FlipBitsEffect{.probability = get_number(args, "--probability", 0.02),
-                       .seed = get_number<std::uint32_t>(args, "--seed", 58)
+    effect = FlipBitsEffect{
+        .probability = get_number(args, "--probability", 0.02),
+        .seed = get_number<std::uint32_t>(args, "--seed", 58),
 
-        };
+    };
   } else if (name == "shift-rb") {
     effect = ShiftRBEffect{.offset = get_number(args, "--offset", 20)};
   } else if (name == "scanlines") {
@@ -146,11 +204,75 @@ Effect parse_effect(std::string_view name, Arguments args) {
     throw std::invalid_argument("Unknown effect: " + std::string(name));
   }
 
-  if (!args.empty()) {
-    throw std::invalid_argument("Unknown option for " + std::string(name) +
-                                ": " + std::string(args.begin()->first));
-  }
+  validate_options(name, args);
+
   return effect;
+}
+
+EncodedEffect parse_encoded_effect(std::string_view name, Arguments &args) {
+  EncodedEffect effect;
+
+  if (name == "flip-encoded-bits") {
+    effect = FlipEncodedBitsEffect{
+        .probability = get_number(args, "--probability", 0.0001),
+        .seed = get_number<std::uint32_t>(args, "--seed", 58),
+        .range = parse_range(args),
+    };
+  } else if (name == "replace-bytes") {
+    effect = ReplaceBytesEffect{
+        .probability = get_number(args, "--probability", 0.001),
+        .seed = get_number<std::uint32_t>(args, "--seed", 58),
+        .range = parse_range(args),
+    };
+  } else if (name == "swap-blocks") {
+    effect = SwapBlocksEffect{
+        .block_size = get_number<std::size_t>(args, "--block-size", 16),
+        .count = get_number<std::size_t>(args, "--count", 1),
+        .seed = get_number<std::uint32_t>(args, "--seed", 58),
+        .range = parse_range(args),
+    };
+  } else if (name == "duplicate-blocks") {
+    effect = DuplicateBlocksEffect{
+        .block_size = get_number<std::size_t>(args, "--block-size", 16),
+        .count = get_number<std::size_t>(args, "--count", 1),
+        .seed = get_number<std::uint32_t>(args, "--seed", 58),
+        .range = parse_range(args),
+    };
+  } else if (name == "delete-blocks") {
+    effect = DeleteBlocksEffect{
+        .block_size = get_number<std::size_t>(args, "--block-size", 16),
+        .count = get_number<std::size_t>(args, "--count", 1),
+        .seed = get_number<std::uint32_t>(args, "--seed", 58),
+        .range = parse_range(args),
+    };
+  } else {
+    throw std::invalid_argument("Unknown encoded effect: " + std::string(name));
+  }
+
+  validate_options(name, args);
+
+  return effect;
+}
+
+PipelineStep parse_step(std::string_view name, Arguments args) {
+  if (name == "decode") {
+    validate_options(name, args);
+
+    return DecodeStep{};
+  }
+
+  if (name == "encode") {
+    return EncodeStep{
+        .encoding = parse_encoding(args),
+    };
+  }
+
+  if (name == "flip-encoded-bits" || name == "replace-bytes" ||
+      name == "swap-blocks" || name == "duplicate-blocks" ||
+      name == "delete-blocks") {
+    return parse_encoded_effect(name, args);
+  }
+  return parse_effect(name, args);
 }
 
 } // namespace
@@ -158,7 +280,7 @@ Effect parse_effect(std::string_view name, Arguments args) {
 CliOptions parse_cli(int argc, char **argv) {
   if (argc < 4) {
     throw std::invalid_argument(
-        "Expected input, output, and at least one effect");
+        "Expected input, output, and at least one pipeline step");
   }
 
   CliOptions options{.input = argv[1], .output = argv[2], .pipeline = {}};
@@ -194,13 +316,13 @@ CliOptions parse_cli(int argc, char **argv) {
       }
     }
 
-    options.pipeline.push_back(parse_effect(name, std::move(args)));
+    options.pipeline.push_back(parse_step(name, std::move(args)));
 
     if (i < argc) {
       ++i;
 
       if (i == argc) {
-        throw std::invalid_argument("Expected effect after --then");
+        throw std::invalid_argument("Expected pipeline step after --then");
       }
     }
   }
@@ -211,10 +333,10 @@ void print_usage() {
   std::cout << R"(CORRUPT - Experimental data corruption toolkit
 
 Usage:
-  corrupt <input> <output> <effect> [options]
-  corrupt <input> <output> <effect> [options] --then <effect> [options]
+  corrupt <input> <output> <step> [options]
+  corrupt <input> <output> <step> [options] --then <step> [options]
 
-Effects:
+Decoded effects:
   invert
 
   flip-bits
@@ -237,11 +359,57 @@ Effects:
     --order <order>          Default: ascending
     --direction <direction>  Default: horizontal
 
+Encoded effects:
+  flip-encoded-bits
+    --probability <number>   Default: 0.0001
+
+  replace-bytes
+    --probability <number>   Default: 0.001
+
+  swap-blocks
+    --block-size <integer>   Default: 16
+    --count <integer>        Default: 1
+
+  duplicate-blocks
+    --block-size <integer>   Default: 16
+    --count <integer>        Default: 1
+
+  delete-blocks
+    --block-size <integer>   Default: 16
+    --count <integer>        Default: 1
+
+Shared encoded effect options:
+    --seed <integer>         Default: 58
+    --begin <integer>        Inclusive byte range start
+    --end <integer>          Exclusive byte range end
+
+  Both --begin and --end must be supplied together.
+  If omitted, the entire encoded buffer is used.
+
+Representation transitions:
+  decode
+
+  encode
+    --format <format>        Required
+    --quality <integer>      Default: 90 (JPEG only)
+
+Encoding formats:
+  png, jpeg
+
 Directions:
   horizontal, vertical, both
 
 Sort orders:
   ascending, descending
+
+Pipeline behavior:
+  The first step determines the initial image representation.
+  Use encode and decode to switch between representations.
+  Decoded results are saved as PNG.
+  Encoded results are saved as raw bytes.
+  The output extension does not determine the encoding format.
+
+  Encoded corruption may produce an undecodable image.
 
 Options:
   --help, -h                Show this message

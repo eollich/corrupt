@@ -1,5 +1,5 @@
 #pragma once
-#include "pipeline.h"
+#include "unified_pipeline.h"
 
 #include <string>
 
@@ -8,7 +8,7 @@ namespace corrupt {
 struct CliOptions {
   std::string input;
   std::string output;
-  Pipeline pipeline;
+  UnifiedPipeline pipeline;
 };
 
 CliOptions parse_cli(int argc, char **argv);
