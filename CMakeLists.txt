@@ -18,6 +18,7 @@ add_library(corrupt_core STATIC
   src/pipeline.cc
   src/encoded_pipeline.cc
   src/unified_pipeline.cc
+  src/jpeg.cc
 )
 
 target_compile_features(corrupt_core PUBLIC cxx_std_20)
