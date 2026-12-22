@@ -73,6 +73,7 @@ if(BUILD_TESTING)
     tests/encoded_pipeline_test.cc
     tests/unified_pipeline_test.cc
     tests/jpeg_test.cc
+    tests/jpeg_effects_test.cc
     tests/cli_test.cc
     src/cli.cc
   )
