@@ -1,8 +1,11 @@
 #include "effects.h"
 #include "encoded_effects.h"
 #include "encoded_image.h"
+#include "encoded_pipeline.h"
 #include "image.h"
 #include "jpeg_effects.h"
+#include "pipeline.h"
+#include "unified_pipeline.h"
 
 #include <emscripten/bind.h>
 #include <emscripten/val.h>
@@ -15,6 +18,8 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <utility>
+#include <variant>
 #include <vector>
 
 namespace corrupt {
@@ -82,6 +87,235 @@ std::optional<ByteRange> parse_range(const emscripten::val &range) {
       parse_size(range["begin"]),
       parse_size(range["end"]),
   };
+}
+
+std::string parse_string(const emscripten::val &value) {
+  if (value.typeOf().as<std::string>() != "string") {
+    throw std::invalid_argument("expected a string");
+  }
+  return value.as<std::string>();
+}
+
+double parse_number(const emscripten::val &value) {
+  if (value.typeOf().as<std::string>() != "number") {
+    throw std::invalid_argument("expected a number");
+  }
+  const auto number = value.as<double>();
+
+  if (!std::isfinite(number)) {
+    throw std::invalid_argument("expected a finite number");
+  }
+
+  return number;
+}
+
+int parse_int(const emscripten::val &value) {
+  const auto number = parse_number(value);
+
+  if (std::floor(number) != number ||
+      number < std::numeric_limits<int>::min() ||
+      number > std::numeric_limits<int>::max()) {
+    throw std::invalid_argument("invalid integer");
+  }
+  return static_cast<int>(number);
+}
+
+std::uint32_t parse_seed(const emscripten::val &value) {
+  const auto number = parse_size(value);
+
+  if (number > std::numeric_limits<std::uint32_t>::max()) {
+    throw std::invalid_argument("invalid seed");
+  }
+
+  return static_cast<std::uint32_t>(number);
+}
+
+bool parse_bool(const emscripten::val &value) {
+  if (value.typeOf().as<std::string>() != "boolean") {
+    throw std::invalid_argument("expected a boolean");
+  }
+  return value.as<bool>();
+}
+
+ScanlineDirection parse_direction(const emscripten::val &value) {
+  const auto direction = parse_string(value);
+
+  if (direction == "horizontal") {
+    return ScanlineDirection::Horizontal;
+  }
+
+  if (direction == "vertical") {
+    return ScanlineDirection::Vertical;
+  }
+
+  if (direction == "both") {
+    return ScanlineDirection::Both;
+  }
+
+  throw std::invalid_argument("invalid scanline direction");
+}
+
+Encoding parse_encoding(const emscripten::val &config) {
+  const auto format = parse_string(config["format"]);
+
+  if (format == "png") {
+    return PngEncoding{};
+  }
+
+  if (format == "jpeg") {
+    const auto quality = config["quality"];
+
+    return JpegEncoding{quality.isUndefined() ? 90 : parse_int(quality)};
+  }
+  throw std::invalid_argument("unknown encoding format: " + format);
+}
+
+PipelineStep parse_step(const emscripten::val &config) {
+  if (config.isNull() || config.typeOf().as<std::string>() != "object") {
+    throw std::invalid_argument("expected a pipeline step object");
+  }
+  const auto type = parse_string(config["type"]);
+
+  // representation transitions
+  if (type == "decode") {
+    return DecodeStep{};
+  }
+  if (type == "encode") {
+    return EncodeStep{parse_encoding(config)};
+  }
+
+  // decoded effects
+  if (type == "invert") {
+    return Effect{InvertEffect{}};
+  }
+
+  if (type == "flip-bits") {
+    return Effect{FlipBitsEffect{
+        parse_number(config["probability"]),
+        parse_seed(config["seed"]),
+    }};
+  }
+
+  if (type == "shift-rb") {
+    return Effect{ShiftRBEffect{
+        parse_int(config["offset"]),
+    }};
+  }
+
+  if (type == "scanlines") {
+    return Effect{ScanlineEffect{
+        parse_number(config["probability"]),
+        parse_int(config["maxOffset"]),
+        parse_int(config["thickness"]),
+        parse_seed(config["seed"]),
+        parse_direction(config["direction"]),
+    }};
+  }
+  if (type == "pixel-sort") {
+    return Effect{PixelSortEffect{
+        parse_number(config["minLuma"]),
+        parse_number(config["maxLuma"]),
+        parse_bool(config["ascending"]),
+        parse_direction(config["direction"]),
+    }};
+  }
+
+  // encoded effects
+  if (type == "flip-encoded-bits") {
+    return EncodedEffect{FlipEncodedBitsEffect{
+        parse_number(config["probability"]),
+        parse_seed(config["seed"]),
+        parse_range(config["range"]),
+    }};
+  }
+
+  if (type == "replace-bytes") {
+    return EncodedEffect{ReplaceBytesEffect{
+        parse_number(config["probability"]),
+        parse_seed(config["seed"]),
+        parse_range(config["range"]),
+    }};
+  }
+
+  if (type == "swap-blocks") {
+    return EncodedEffect{SwapBlocksEffect{
+        parse_size(config["blockSize"]),
+        parse_size(config["count"]),
+        parse_seed(config["seed"]),
+        parse_range(config["range"]),
+    }};
+  }
+
+  if (type == "duplicate-blocks") {
+    return EncodedEffect{DuplicateBlocksEffect{
+        parse_size(config["blockSize"]),
+        parse_size(config["count"]),
+        parse_seed(config["seed"]),
+        parse_range(config["range"]),
+    }};
+  }
+
+  if (type == "delete-blocks") {
+    return EncodedEffect{DeleteBlocksEffect{
+        parse_size(config["blockSize"]),
+        parse_size(config["count"]),
+        parse_seed(config["seed"]),
+        parse_range(config["range"]),
+    }};
+  }
+
+  // jpeg aware effects
+  if (type == "flip-jpeg-bits") {
+    return EncodedEffect{FlipJpegBitsEffect{parse_number(config["probability"]),
+                                            parse_seed(config["seed"])}};
+  }
+
+  if (type == "replace-jpeg-bytes") {
+    return EncodedEffect{ReplaceJpegBytesEffect{
+        parse_number(config["probability"]), parse_seed(config["seed"])}};
+  }
+  throw std::invalid_argument("unknown pipeline step: " + type);
+}
+
+UnifiedPipeline parse_pipeline(const emscripten::val &steps) {
+  if (!emscripten::val::global("Array").call<bool>("isArray", steps)) {
+    throw std::invalid_argument("expected a pipeline array");
+  }
+  const auto length = parse_size(steps["length"]);
+
+  UnifiedPipeline pipeline;
+  pipeline.reserve(length);
+
+  for (std::size_t i = 0; i < length; ++i) {
+    pipeline.push_back(parse_step(steps[i]));
+  }
+  return pipeline;
+}
+
+emscripten::val run_pipeline_js(const emscripten::val &bytes,
+                                const emscripten::val &steps) {
+  const auto pipeline = parse_pipeline(steps);
+
+  PipelineState state{
+      EncodedImage::create(copy_from_js(bytes)),
+  };
+
+  apply_pipeline(state, pipeline);
+
+  auto result = emscripten::val::object();
+
+  if (const auto *image = std::get_if<Image>(&state)) {
+    result.set("type", std::string("decoded"));
+    result.set("width", image->width());
+    result.set("height", image->height());
+    result.set("data", copy_to_js(image->data()));
+  } else {
+    const auto &encoded = std::get<EncodedImage>(state);
+
+    result.set("type", std::string("encoded"));
+    result.set("data", copy_to_js(encoded.data()));
+  }
+  return result;
 }
 
 void flip_encoded_bits_js(EncodedImage &image, double probability,
@@ -157,4 +391,5 @@ EMSCRIPTEN_BINDINGS(corrupt_module) {
   function("deleteBlocks", &delete_blocks_js);
   function("flipJpegBits", &flip_jpeg_bits);
   function("replaceJpegBytes", &replace_jpeg_bytes);
+  function("runPipeline", &run_pipeline_js);
 }
