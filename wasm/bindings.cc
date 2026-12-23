@@ -1,13 +1,20 @@
 #include "effects.h"
+#include "encoded_effects.h"
 #include "encoded_image.h"
 #include "image.h"
+#include "jpeg_effects.h"
 
 #include <emscripten/bind.h>
 #include <emscripten/val.h>
-
-#include <cstdint>
 #include <emscripten/wire.h>
+
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <optional>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 namespace corrupt {
@@ -48,6 +55,66 @@ EncodedImage encode_jpeg(const Image &image, int quality) {
   return image.encode(JpegEncoding{quality});
 }
 
+std::size_t parse_size(const emscripten::val &value) {
+  if (value.typeOf().as<std::string>() != "number") {
+    throw std::invalid_argument("expected a numeric size");
+  }
+  const auto number = value.as<double>();
+
+  if (!std::isfinite(number) || number < 0.0 || std::floor(number) != number ||
+      number > 9007199254740991.0 ||
+      number > static_cast<double>(std::numeric_limits<std::size_t>::max())) {
+    throw std::invalid_argument("invalid size");
+  }
+  return static_cast<std::size_t>(number);
+}
+
+std::optional<ByteRange> parse_range(const emscripten::val &range) {
+  if (range.isNull() || range.isUndefined()) {
+    return std::nullopt;
+  }
+
+  if (range.typeOf().as<std::string>() != "object") {
+    throw std::invalid_argument("expected a byte range object");
+  }
+
+  return ByteRange{
+      parse_size(range["begin"]),
+      parse_size(range["end"]),
+  };
+}
+
+void flip_encoded_bits_js(EncodedImage &image, double probability,
+                          std::uint32_t seed, const emscripten::val &range) {
+  flip_encoded_bits(image, probability, seed, parse_range(range));
+}
+
+void replace_bytes_js(EncodedImage &image, double probability,
+                      std::uint32_t seed, const emscripten::val &range) {
+  replace_bytes(image, probability, seed, parse_range(range));
+}
+
+void swap_blocks_js(EncodedImage &image, const emscripten::val &block_size,
+                    const emscripten::val &count, std::uint32_t seed,
+                    const emscripten::val &range) {
+  swap_blocks(image, parse_size(block_size), parse_size(count), seed,
+              parse_range(range));
+}
+
+void duplicate_blocks_js(EncodedImage &image, const emscripten::val &block_size,
+                         const emscripten::val &count, std::uint32_t seed,
+                         const emscripten::val &range) {
+  duplicate_blocks(image, parse_size(block_size), parse_size(count), seed,
+                   parse_range(range));
+}
+
+void delete_blocks_js(EncodedImage &image, const emscripten::val &block_size,
+                      const emscripten::val &count, std::uint32_t seed,
+                      const emscripten::val &range) {
+  delete_blocks(image, parse_size(block_size), parse_size(count), seed,
+                parse_range(range));
+}
+
 } // namespace
 
 } // namespace corrupt
@@ -83,4 +150,11 @@ EMSCRIPTEN_BINDINGS(corrupt_module) {
   function("shiftRBChannels", &shift_rb_channels);
   function("shiftScanlines", &shift_scanlines);
   function("sortPixels", &sort_pixels);
+  function("flipEncodedBits", &flip_encoded_bits_js);
+  function("replaceBytes", &replace_bytes_js);
+  function("swapBlocks", &swap_blocks_js);
+  function("duplicateBlocks", &duplicate_blocks_js);
+  function("deleteBlocks", &delete_blocks_js);
+  function("flipJpegBits", &flip_jpeg_bits);
+  function("replaceJpegBytes", &replace_jpeg_bytes);
 }
