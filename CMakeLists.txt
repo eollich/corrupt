@@ -64,6 +64,12 @@ if(EMSCRIPTEN)
     -sENVIRONMENT=web,worker,node
   )
 
+  configure_file(
+    "${CMAKE_CURRENT_SOURCE_DIR}/typescript/corrupt.d.mts"
+    "${CMAKE_CURRENT_BINARY_DIR}/corrupt.d.mts"
+    COPYONLY
+  )
+
 else()
 
   add_executable(corrupt
