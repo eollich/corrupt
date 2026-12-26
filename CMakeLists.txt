@@ -62,6 +62,8 @@ if(EMSCRIPTEN)
     -sEXPORT_NAME=createCorruptModule
     -sALLOW_MEMORY_GROWTH=1
     -sENVIRONMENT=web,worker,node
+    -sFORCE_FILESYSTEM=1
+    -sEXPORTED_RUNTIME_METHODS=FS
   )
 
   configure_file(
