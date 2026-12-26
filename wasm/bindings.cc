@@ -369,7 +369,7 @@ EMSCRIPTEN_BINDINGS(corrupt_module) {
 
   class_<EncodedImage>("EncodedImage")
       .class_function("load", &EncodedImage::load)
-      .function("create", &create_encoded_image)
+      .class_function("create", &create_encoded_image)
       .function("data", &encoded_image_data)
       .function("save", &EncodedImage::save)
       .function("decode", &EncodedImage::decode);
