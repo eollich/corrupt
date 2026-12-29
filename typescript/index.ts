@@ -6,6 +6,10 @@ import type { PipelineResult, UnifiedPipeline } from "./types.js";
 
 import type { WasmModule, WasmModuleOptions } from "./wasm.js";
 
+export interface CorruptOptions extends WasmModuleOptions {
+  wasmUrl?: string | URL;
+}
+
 export interface Corrupt {
   runPipeline(bytes: Uint8Array, pipeline: UnifiedPipeline): PipelineResult;
 
@@ -13,9 +17,22 @@ export interface Corrupt {
 }
 
 export async function createCorrupt(
-  options?: WasmModuleOptions,
+  options: CorruptOptions = {},
 ): Promise<Corrupt> {
-  const wasm = await createCorruptModule(options);
+  const { wasmUrl, ...wasmOptions } = options;
+
+  if (wasmUrl !== undefined) {
+    const originalLocateFile = wasmOptions.locateFile;
+
+    wasmOptions.locateFile = (path, prefix) => {
+      if (path === "corrupt.wasm") {
+        return wasmUrl.toString();
+      }
+      return originalLocateFile?.(path, prefix) ?? prefix + path;
+    };
+  }
+
+  const wasm = await createCorruptModule(wasmOptions);
 
   return {
     wasm,
@@ -43,4 +60,3 @@ export {
   normalizeStep,
   normalizePipeline,
 } from "./defaults.js";
-
