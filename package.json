@@ -1,0 +1,26 @@
+{
+  "name": "corrupt",
+  "version": "0.1.0",
+  "description": "An experimental data corruption toolkit",
+  "type": "module",
+  "main": "./dist/typescript/index.js",
+  "types": "./dist/typescript/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/typescript/index.d.ts",
+      "import": "./dist/typescript/index.js"
+    },
+    "./corrupt.wasm": "./dist/build-wasm/corrupt.wasm"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build:types": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "bash tests/wasm/run.sh"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2"
+  }
+}

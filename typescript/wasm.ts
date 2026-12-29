@@ -1,4 +1,4 @@
-import type { ByteRange, PipelineStep, PipelineResult } from "./types";
+import type { ByteRange, PipelineStep, PipelineResult } from "./types.js";
 
 export interface WasmObject {
   delete(): void;

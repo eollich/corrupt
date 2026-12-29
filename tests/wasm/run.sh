@@ -20,13 +20,9 @@ mkdir -p "$TEST_DIR/tests/wasm"
 
 printf '{"type":"module"}\n' >"$TEST_DIR/package.json"
 
-tsc --strict \
-	--target ES2022 \
-	--module ESNext \
-	--moduleResolution bundler \
-	--rootDir typescript \
-	--outDir "$TEST_DIR/typescript" \
-	typescript/index.ts
+npx --no-install tsc -p tsconfig.json \
+  --outDir "$TEST_DIR/typescript" \
+  --declaration false
 
 cp build-wasm/corrupt.mjs "$TEST_DIR/build-wasm/"
 cp build-wasm/corrupt.wasm "$TEST_DIR/build-wasm/"

@@ -1,5 +1,5 @@
-import type { PipelineStep, UnifiedPipeline } from "./types";
-import type { WasmPipelineStep, WasmPipeline } from "./wasm";
+import type { PipelineStep, UnifiedPipeline } from "./types.js";
+import type { WasmPipelineStep, WasmPipeline } from "./wasm.js";
 
 export const DEFAULT_SEED = 58;
 
