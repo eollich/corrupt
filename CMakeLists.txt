@@ -13,13 +13,15 @@ add_library(corrupt_core STATIC
   src/stb.cc
   src/image.cc
   src/encoded_image.cc
-  src/effects.cc
-  src/encoded_effects.cc
+  src/effects/decoded/basic.cc
+  src/effects/decoded/scanlines.cc
+  src/effects/decoded/pixel_sort.cc
+  src/effects/encoded/encoded_effects.cc
   src/pipeline.cc
   src/encoded_pipeline.cc
   src/unified_pipeline.cc
   src/jpeg.cc
-  src/jpeg_effects.cc
+  src/effects/jpeg/jpeg_effects.cc
 )
 
 target_compile_features(corrupt_core PUBLIC cxx_std_20)
