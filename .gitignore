@@ -19,3 +19,7 @@ compile_commands.json
 # node
 /node_modules/
 /dist/
+
+# playwright testing
+/playwright-report/
+/test-results/
