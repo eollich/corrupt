@@ -19,7 +19,8 @@
     "build": "bash scripts/build.sh",
     "build:types": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "bash tests/wasm/run.sh"
+    "test": "bash tests/wasm/run.sh",
+    "test:package": "bash tests/package/run.sh"
   },
   "devDependencies": {
     "typescript": "^7.1.2"
