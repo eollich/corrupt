@@ -264,3 +264,233 @@ TEST_CASE("Dithering rejects unknown algorithms", "[effects][dither]") {
   REQUIRE_THROWS_AS(dither(image, static_cast<DitherAlgorithm>(-1), 2, true),
                     std::invalid_argument);
 }
+
+TEST_CASE("Floyd-Steinberg dithering rejects invalid levels",
+          "[effects][dither][floyd-steinberg]") {
+  auto image = solid_image(4, 4, 128, 128, 128);
+
+  for (int levels : {-1, 0, 1, 257}) {
+    REQUIRE_THROWS_AS(
+        dither(image, DitherAlgorithm::FloydSteinberg, levels, true),
+        std::invalid_argument);
+  }
+}
+
+TEST_CASE("Floyd-Steinberg dithering preserves black and white",
+          "[effects][dither][floyd-steinberg]") {
+  for (std::uint8_t value : {0, 255}) {
+    for (bool monochrome : {true, false}) {
+      auto image = solid_image(8, 8, value, value, value);
+      const auto original = image.data();
+
+      dither(image, DitherAlgorithm::FloydSteinberg, 2, monochrome);
+
+      REQUIRE(image.data() == original);
+    }
+  }
+}
+
+TEST_CASE("Floyd-Steinberg dithering preserves alpha",
+          "[effects][dither][floyd-steinberg]") {
+  for (bool monochrome : {true, false}) {
+    auto image = solid_image(8, 8, 100, 150, 200, 58);
+
+    dither(image, DitherAlgorithm::FloydSteinberg, 2, monochrome);
+
+    const auto &data = image.data();
+
+    for (std::size_t i = 0; i < data.size(); i += Image::channels) {
+      REQUIRE(data[i + 3] == 58);
+    }
+  }
+}
+
+TEST_CASE("Floyd-Steinberg dithering preserves varying alpha",
+          "[effects][dither][floyd-steinberg]") {
+  const std::vector<std::uint8_t> source{
+      100, 150, 200, 0,   100, 150, 200, 58,
+      100, 150, 200, 123, 100, 150, 200, 255,
+  };
+
+  for (bool monochrome : {true, false}) {
+    auto image = Image::create(2, 2, source);
+
+    dither(image, DitherAlgorithm::FloydSteinberg, 2, monochrome);
+
+    for (std::size_t i = 3; i < source.size(); i += Image::channels) {
+      REQUIRE(image.data()[i] == source[i]);
+    }
+  }
+}
+
+TEST_CASE("Floyd-Steinberg dithering preserves dimensions",
+          "[effects][dither][floyd-steinberg]") {
+  auto image = solid_image(13, 7, 100, 150, 200);
+  const auto original_size = image.data().size();
+
+  dither(image, DitherAlgorithm::FloydSteinberg, 4, false);
+
+  REQUIRE(image.width() == 13);
+  REQUIRE(image.height() == 7);
+  REQUIRE(image.data().size() == original_size);
+}
+
+TEST_CASE("Floyd-Steinberg monochrome dithering produces grayscale",
+          "[effects][dither][floyd-steinberg]") {
+  auto image = solid_image(8, 8, 100, 150, 200);
+
+  dither(image, DitherAlgorithm::FloydSteinberg, 4, true);
+
+  const auto &data = image.data();
+
+  for (std::size_t i = 0; i < data.size(); i += Image::channels) {
+    REQUIRE(data[i] == data[i + 1]);
+    REQUIRE(data[i] == data[i + 2]);
+  }
+}
+
+TEST_CASE("Floyd-Steinberg dithering produces valid quantized values",
+          "[effects][dither][floyd-steinberg]") {
+  for (bool monochrome : {true, false}) {
+    auto image = solid_image(8, 8, 100, 150, 200);
+
+    dither(image, DitherAlgorithm::FloydSteinberg, 4, monochrome);
+
+    const auto &data = image.data();
+
+    for (std::size_t i = 0; i < data.size(); i += Image::channels) {
+      for (int channel = 0; channel < Image::color_channels; ++channel) {
+        const auto value = data[i + channel];
+
+        REQUIRE((value == 0 || value == 85 || value == 170 || value == 255));
+      }
+    }
+  }
+}
+
+TEST_CASE("Floyd-Steinberg dithering diffuses error horizontally",
+          "[effects][dither][floyd-steinberg]") {
+  auto image = solid_image(2, 1, 100, 100, 100);
+
+  dither(image, DitherAlgorithm::FloydSteinberg, 2, true);
+
+  const std::vector<std::uint8_t> expected{
+      0, 0, 0, 255, 255, 255, 255, 255,
+  };
+
+  REQUIRE(image.data() == expected);
+}
+
+TEST_CASE("Floyd-Steinberg dithering diffuses error vertically",
+          "[effects][dither][floyd-steinberg]") {
+  auto image = solid_image(1, 2, 100, 100, 100);
+
+  dither(image, DitherAlgorithm::FloydSteinberg, 2, true);
+
+  const std::vector<std::uint8_t> expected{
+      0, 0, 0, 255, 255, 255, 255, 255,
+  };
+
+  REQUIRE(image.data() == expected);
+}
+
+TEST_CASE("Floyd-Steinberg dithering produces expected 2x2 pattern",
+          "[effects][dither][floyd-steinberg]") {
+  auto image = solid_image(2, 2, 128, 128, 128);
+
+  dither(image, DitherAlgorithm::FloydSteinberg, 2, true);
+
+  const std::vector<std::uint8_t> expected{
+      255, 255, 255, 255, 0,   0,   0,   255,
+
+      0,   0,   0,   255, 255, 255, 255, 255,
+  };
+
+  REQUIRE(image.data() == expected);
+}
+
+TEST_CASE("Floyd-Steinberg dithering reuses error buffer rows",
+          "[effects][dither][floyd-steinberg]") {
+  auto image = solid_image(1, 5, 128, 128, 128);
+
+  dither(image, DitherAlgorithm::FloydSteinberg, 2, true);
+
+  const std::vector<std::uint8_t> expected{
+      255, 255, 255, 255, 0, 0,   0,   255, 255, 255,
+      255, 255, 0,   0,   0, 255, 255, 255, 255, 255,
+  };
+
+  REQUIRE(image.data() == expected);
+}
+
+TEST_CASE("Floyd-Steinberg RGB dithering diffuses channels independently",
+          "[effects][dither][floyd-steinberg]") {
+  auto image = solid_image(2, 1, 100, 180, 0, 58);
+
+  dither(image, DitherAlgorithm::FloydSteinberg, 2, false);
+
+  const std::vector<std::uint8_t> expected{
+      0, 255, 0, 58, 255, 255, 0, 58,
+  };
+
+  REQUIRE(image.data() == expected);
+}
+
+TEST_CASE("Floyd-Steinberg RGB dithering preserves primary colors",
+          "[effects][dither][floyd-steinberg]") {
+  auto image = solid_image(8, 8, 255, 0, 0);
+  const auto original = image.data();
+
+  dither(image, DitherAlgorithm::FloydSteinberg, 2, false);
+
+  REQUIRE(image.data() == original);
+}
+
+TEST_CASE("Floyd-Steinberg dithering is deterministic",
+          "[effects][dither][floyd-steinberg]") {
+  auto first = solid_image(13, 9, 100, 150, 200);
+  auto second = solid_image(13, 9, 100, 150, 200);
+
+  dither(first, DitherAlgorithm::FloydSteinberg, 4, false);
+  dither(second, DitherAlgorithm::FloydSteinberg, 4, false);
+
+  REQUIRE(first.data() == second.data());
+}
+
+TEST_CASE("Floyd-Steinberg dithering supports single-pixel images",
+          "[effects][dither][floyd-steinberg]") {
+  auto image = solid_image(1, 1, 128, 128, 128, 58);
+
+  dither(image, DitherAlgorithm::FloydSteinberg, 2, true);
+
+  const std::vector<std::uint8_t> expected{
+      255,
+      255,
+      255,
+      58,
+  };
+
+  REQUIRE(image.data() == expected);
+}
+
+TEST_CASE("Floyd-Steinberg RGB dithering preserves 256-level images",
+          "[effects][dither][floyd-steinberg]") {
+  auto image = solid_image(8, 8, 100, 150, 200);
+  const auto original = image.data();
+
+  dither(image, DitherAlgorithm::FloydSteinberg, 256, false);
+
+  REQUIRE(image.data() == original);
+}
+
+TEST_CASE("Floyd-Steinberg dithering ignores matrix size",
+          "[effects][dither][floyd-steinberg]") {
+  auto first = solid_image(8, 8, 100, 150, 200);
+  auto second = solid_image(8, 8, 100, 150, 200);
+
+  dither(first, DitherAlgorithm::FloydSteinberg, 2, true, 4);
+
+  dither(second, DitherAlgorithm::FloydSteinberg, 2, true, 0);
+
+  REQUIRE(first.data() == second.data());
+}

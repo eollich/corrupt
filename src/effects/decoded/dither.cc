@@ -1,10 +1,13 @@
 #include "common.h"
 #include "effects.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <span>
 #include <stdexcept>
+#include <vector>
 
 namespace corrupt {
 namespace {
@@ -32,6 +35,19 @@ constexpr std::array<int, 64> bayer_8{
   63, 31, 55, 23, 61, 29, 53, 21
 };
 // clang-format on
+
+struct DiffusionTap {
+  int dx;
+  int dy;
+  double weight;
+};
+
+constexpr std::array<DiffusionTap, 4> floyd_steinberg_kernel{{
+    {1, 0, 7.0 / 16.0},
+    {-1, 1, 3.0 / 16.0},
+    {0, 1, 5.0 / 16.0},
+    {1, 1, 1.0 / 16.0},
+}};
 
 std::span<const int> get_bayer_matrix(int matrix_size) {
   switch (matrix_size) {
@@ -94,6 +110,78 @@ void ordered_dither(Image &image, int levels, bool monochrome,
   }
 }
 
+void error_diffusion_dither(Image &image, int levels, bool monochrome,
+                            std::span<const DiffusionTap> kernel) {
+  const int width = image.width();
+  const int height = image.height();
+
+  const int channels = monochrome ? 1 : Image::color_channels;
+
+  int row_count = 1;
+
+  for (const auto &tap : kernel) {
+    row_count = std::max(row_count, tap.dy + 1);
+  }
+
+  const auto row_size = static_cast<std::size_t>(width) * channels;
+
+  std::vector<double> errors(row_size * row_count, 0.0);
+
+  auto &data = image.data();
+
+  const auto error_index = [&](int x, int y, int channel) {
+    return static_cast<std::size_t>(y % row_count) * row_size +
+           static_cast<std::size_t>(x) * channels + channel;
+  };
+
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) {
+      const auto index =
+          (static_cast<std::size_t>(y) * width + x) * Image::channels;
+
+      const detail::Pixel pixel{data[index], data[index + 1], data[index + 2],
+                                data[index + 3]};
+
+      for (int channel = 0; channel < channels; ++channel) {
+        const auto current_error_index = error_index(x, y, channel);
+
+        const double original =
+            monochrome ? detail::luma(pixel) : pixel[channel];
+
+        const double adjusted = original + errors[current_error_index];
+
+        const auto quantized = detail::quantize_channel(adjusted, levels);
+
+        const double error = adjusted - quantized;
+
+        errors[current_error_index] = 0.0;
+
+        if (monochrome) {
+          for (int c = 0; c < Image::color_channels; ++c) {
+            data[index + c] = quantized;
+          }
+        } else {
+          data[index + channel] = quantized;
+        }
+        for (const auto &tap : kernel) {
+          const auto nx = static_cast<std::int64_t>(x) + tap.dx;
+
+          const auto ny = static_cast<std::int64_t>(y) + tap.dy;
+
+          if (nx < 0 || nx >= width || ny < 0 || ny >= height) {
+            continue;
+          }
+
+          const auto neighbor_index =
+              error_index(static_cast<int>(nx), static_cast<int>(ny), channel);
+
+          errors[neighbor_index] += error * tap.weight;
+        }
+      }
+    }
+  }
+}
+
 } // namespace
 
 void dither(Image &image, DitherAlgorithm algorithm, int levels,
@@ -105,7 +193,10 @@ void dither(Image &image, DitherAlgorithm algorithm, int levels,
     ordered_dither(image, levels, monochrome, matrix_size);
     return;
   }
-  case DitherAlgorithm::FloydSteinberg:
+  case DitherAlgorithm::FloydSteinberg: {
+    error_diffusion_dither(image, levels, monochrome, floyd_steinberg_kernel);
+    return;
+  }
   case DitherAlgorithm::Atkinson: {
     throw std::invalid_argument("dithering algorithm not implemented");
   }
