@@ -34,7 +34,6 @@ constexpr std::array<int, 64> bayer_8{
   15, 47,  7, 39, 13, 45,  5, 37,
   63, 31, 55, 23, 61, 29, 53, 21
 };
-// clang-format on
 
 struct DiffusionTap {
   int dx;
@@ -43,11 +42,21 @@ struct DiffusionTap {
 };
 
 constexpr std::array<DiffusionTap, 4> floyd_steinberg_kernel{{
-    {1, 0, 7.0 / 16.0},
+    { 1, 0, 7.0 / 16.0},
     {-1, 1, 3.0 / 16.0},
-    {0, 1, 5.0 / 16.0},
-    {1, 1, 1.0 / 16.0},
+    { 0, 1, 5.0 / 16.0},
+    { 1, 1, 1.0 / 16.0},
 }};
+
+constexpr std::array<DiffusionTap, 6> atkinson_kernel{{
+    { 1, 0, 1.0 / 8.0},
+    { 2, 0, 1.0 / 8.0},
+    {-1, 1, 1.0 / 8.0},
+    { 0, 1, 1.0 / 8.0},
+    { 1, 1, 1.0 / 8.0},
+    { 0, 2, 1.0 / 8.0},
+}};
+// clang-format on
 
 std::span<const int> get_bayer_matrix(int matrix_size) {
   switch (matrix_size) {
@@ -198,7 +207,8 @@ void dither(Image &image, DitherAlgorithm algorithm, int levels,
     return;
   }
   case DitherAlgorithm::Atkinson: {
-    throw std::invalid_argument("dithering algorithm not implemented");
+    error_diffusion_dither(image, levels, monochrome, atkinson_kernel);
+    return;
   }
   }
   throw std::invalid_argument("invalid dithering algorithm");
