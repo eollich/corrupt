@@ -64,6 +64,7 @@ if(EMSCRIPTEN)
     -sENVIRONMENT=web,worker,node
     -sFORCE_FILESYSTEM=1
     -sEXPORTED_RUNTIME_METHODS=FS
+    -sINCOMING_MODULE_JS_API=locateFile,wasmBinary
   )
 
   configure_file(
