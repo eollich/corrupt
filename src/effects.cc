@@ -1,7 +1,7 @@
 #include "effects.h"
+#include "effects/common.h"
 
 #include <algorithm>
-#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <random>
@@ -10,12 +10,8 @@
 
 namespace corrupt {
 
-using Pixel = std::array<std::uint8_t, Image::channels>;
-
-// estimate perceptual brightness using Rec. 709 luma coefficients
-double luma(const Pixel &pixel) {
-  return 0.2126 * pixel[0] + 0.7152 * pixel[1] + 0.0722 * pixel[2];
-}
+using detail::luma;
+using detail::Pixel;
 
 void invert(Image &image) {
   auto &data = image.data();

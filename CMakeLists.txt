@@ -106,6 +106,7 @@ else()
       tests/image_test.cc
       tests/encoded_image_test.cc
       tests/encoding_test.cc
+      tests/effects_common_test.cc
       tests/effects_test.cc
       tests/encoded_effects_test.cc
       tests/pipeline_test.cc
