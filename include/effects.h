@@ -3,6 +3,8 @@
 
 namespace corrupt {
 
+enum class DitherAlgorithm { Ordered, FloydSteinberg, Atkinson };
+
 enum class ScanlineDirection { Horizontal, Vertical, Both };
 
 void invert(Image &image);
@@ -17,5 +19,8 @@ void shift_scanlines(Image &image, double probability, int max_offset,
 
 void sort_pixels(Image &image, double min_luma, double max_luma, bool ascending,
                  ScanlineDirection direction);
+
+void dither(Image &image, DitherAlgorithm algorithm, int levels,
+            bool monochrome, int matrix_size = 4);
 
 } // namespace corrupt

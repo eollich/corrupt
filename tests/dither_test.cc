@@ -1,0 +1,266 @@
+#include "effects.h"
+#include "image.h"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <cstddef>
+#include <cstdint>
+#include <stdexcept>
+#include <vector>
+
+using namespace corrupt;
+
+namespace {
+
+Image solid_image(int width, int height, std::uint8_t red, std::uint8_t green,
+                  std::uint8_t blue, std::uint8_t alpha = 255) {
+  std::vector<std::uint8_t> data;
+
+  for (std::size_t i = 0; i < static_cast<std::size_t>(width) * height; ++i) {
+    data.push_back(red);
+    data.push_back(green);
+    data.push_back(blue);
+    data.push_back(alpha);
+  }
+
+  return Image::create(width, height, data);
+}
+
+} // namespace
+
+TEST_CASE("Ordered dithering rejects invalid levels",
+          "[effects][dither][ordered]") {
+  auto image = solid_image(4, 4, 128, 128, 128);
+
+  for (int levels : {-1, 0, 1, 257}) {
+    REQUIRE_THROWS_AS(dither(image, DitherAlgorithm::Ordered, levels, true),
+                      std::invalid_argument);
+  }
+}
+
+TEST_CASE("Ordered dithering rejects invalid matrix sizes",
+          "[effects][dither][ordered]") {
+  auto image = solid_image(4, 4, 128, 128, 128);
+
+  for (int size : {-1, 0, 1, 3, 5, 16}) {
+    REQUIRE_THROWS_AS(dither(image, DitherAlgorithm::Ordered, 2, true, size),
+                      std::invalid_argument);
+  }
+}
+
+TEST_CASE("Ordered dithering supports all Bayer matrix sizes",
+          "[effects][dither][ordered]") {
+  for (int size : {2, 4, 8}) {
+    auto image = solid_image(9, 7, 128, 128, 128);
+
+    REQUIRE_NOTHROW(dither(image, DitherAlgorithm::Ordered, 2, true, size));
+  }
+}
+
+TEST_CASE("Ordered dithering preserves black", "[effects][dither][ordered]") {
+  auto image = solid_image(8, 8, 0, 0, 0);
+  const auto original = image.data();
+
+  dither(image, DitherAlgorithm::Ordered, 2, true, 4);
+
+  REQUIRE(image.data() == original);
+}
+
+TEST_CASE("Ordered dithering preserves white", "[effects][dither][ordered]") {
+  auto image = solid_image(8, 8, 255, 255, 255);
+  const auto original = image.data();
+
+  dither(image, DitherAlgorithm::Ordered, 2, true, 4);
+
+  REQUIRE(image.data() == original);
+}
+
+TEST_CASE("Ordered dithering preserves alpha", "[effects][dither][ordered]") {
+  for (bool monochrome : {true, false}) {
+    auto image = solid_image(8, 8, 100, 150, 200, 58);
+
+    dither(image, DitherAlgorithm::Ordered, 2, monochrome, 4);
+
+    const auto &data = image.data();
+
+    for (std::size_t i = 0; i < data.size(); i += Image::channels) {
+      REQUIRE(data[i + 3] == 58);
+    }
+  }
+}
+
+TEST_CASE("Ordered dithering preserves image dimensions",
+          "[effects][dither][ordered]") {
+  auto image = solid_image(13, 7, 100, 150, 200);
+  const auto original_size = image.data().size();
+
+  dither(image, DitherAlgorithm::Ordered, 4, false, 8);
+
+  REQUIRE(image.width() == 13);
+  REQUIRE(image.height() == 7);
+  REQUIRE(image.data().size() == original_size);
+}
+
+TEST_CASE("Ordered monochrome dithering produces grayscale",
+          "[effects][dither][ordered]") {
+  auto image = solid_image(8, 8, 100, 150, 200);
+
+  dither(image, DitherAlgorithm::Ordered, 4, true, 4);
+
+  const auto &data = image.data();
+
+  for (std::size_t i = 0; i < data.size(); i += Image::channels) {
+    REQUIRE(data[i] == data[i + 1]);
+    REQUIRE(data[i] == data[i + 2]);
+  }
+}
+
+TEST_CASE("Ordered dithering produces valid quantized values",
+          "[effects][dither][ordered]") {
+  auto image = solid_image(8, 8, 100, 150, 200);
+
+  dither(image, DitherAlgorithm::Ordered, 4, false, 4);
+
+  const auto &data = image.data();
+
+  for (std::size_t i = 0; i < data.size(); i += Image::channels) {
+    for (int channel = 0; channel < Image::color_channels; ++channel) {
+      const auto value = data[i + channel];
+
+      REQUIRE((value == 0 || value == 85 || value == 170 || value == 255));
+    }
+  }
+}
+
+TEST_CASE("Ordered dithering produces expected 2x2 Bayer pattern",
+          "[effects][dither][ordered]") {
+  auto image = solid_image(2, 2, 128, 128, 128);
+
+  dither(image, DitherAlgorithm::Ordered, 2, true, 2);
+
+  const std::vector<std::uint8_t> expected{
+      0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255, 255, 0, 0, 0, 255};
+
+  REQUIRE(image.data() == expected);
+}
+
+TEST_CASE("Ordered dithering produces expected 4x4 Bayer pattern",
+          "[effects][dither][ordered]") {
+  auto image = solid_image(4, 4, 128, 128, 128);
+
+  dither(image, DitherAlgorithm::Ordered, 2, true, 4);
+
+  const std::vector<std::uint8_t> expected{
+      0,   0,   0,   255, 255, 255, 255, 255,
+      0,   0,   0,   255, 255, 255, 255, 255,
+
+      255, 255, 255, 255, 0,   0,   0,   255,
+      255, 255, 255, 255, 0,   0,   0,   255,
+
+      0,   0,   0,   255, 255, 255, 255, 255,
+      0,   0,   0,   255, 255, 255, 255, 255,
+
+      255, 255, 255, 255, 0,   0,   0,   255,
+      255, 255, 255, 255, 0,   0,   0,   255};
+
+  REQUIRE(image.data() == expected);
+}
+
+TEST_CASE("Ordered dithering produces expected quarter-tone density",
+          "[effects][dither][ordered]") {
+  auto image = solid_image(8, 8, 64, 64, 64);
+
+  dither(image, DitherAlgorithm::Ordered, 2, true, 8);
+
+  const auto &data = image.data();
+
+  int white_pixels = 0;
+
+  for (std::size_t i = 0; i < data.size(); i += Image::channels) {
+    if (data[i] == 255) {
+      ++white_pixels;
+    }
+  }
+
+  REQUIRE(white_pixels == 16);
+}
+
+TEST_CASE("Ordered dithering repeats the Bayer matrix",
+          "[effects][dither][ordered]") {
+  auto image = solid_image(8, 8, 100, 100, 100);
+
+  dither(image, DitherAlgorithm::Ordered, 2, true, 4);
+
+  const auto &data = image.data();
+
+  for (int y = 0; y < 8; ++y) {
+    for (int x = 0; x < 8; ++x) {
+      const auto index =
+          (static_cast<std::size_t>(y) * 8 + x) * Image::channels;
+
+      const auto reference =
+          (static_cast<std::size_t>(y % 4) * 8 + x % 4) * Image::channels;
+
+      REQUIRE(data[index] == data[reference]);
+    }
+  }
+}
+
+TEST_CASE("Ordered RGB dithering preserves primary colors",
+          "[effects][dither][ordered]") {
+  auto image = solid_image(8, 8, 255, 0, 0);
+  const auto original = image.data();
+
+  dither(image, DitherAlgorithm::Ordered, 2, false, 4);
+
+  REQUIRE(image.data() == original);
+}
+
+TEST_CASE("Ordered dithering is deterministic", "[effects][dither][ordered]") {
+  auto first = solid_image(13, 9, 100, 150, 200);
+  auto second = solid_image(13, 9, 100, 150, 200);
+
+  dither(first, DitherAlgorithm::Ordered, 4, false, 8);
+  dither(second, DitherAlgorithm::Ordered, 4, false, 8);
+
+  REQUIRE(first.data() == second.data());
+}
+
+TEST_CASE("Ordered dithering supports single-pixel images",
+          "[effects][dither][ordered]") {
+  auto image = solid_image(1, 1, 128, 128, 128, 58);
+
+  dither(image, DitherAlgorithm::Ordered, 2, true, 8);
+
+  const std::vector<std::uint8_t> expected{0, 0, 0, 58};
+
+  REQUIRE(image.data() == expected);
+}
+
+TEST_CASE("Ordered RGB dithering preserves 256-level images",
+          "[effects][dither][ordered]") {
+  auto image = solid_image(8, 8, 100, 150, 200);
+  const auto original = image.data();
+
+  dither(image, DitherAlgorithm::Ordered, 256, false, 8);
+
+  REQUIRE(image.data() == original);
+}
+
+TEST_CASE("Ordered dithering uses the default 4x4 matrix",
+          "[effects][dither][ordered]") {
+  auto first = solid_image(8, 8, 100, 150, 200);
+  auto second = solid_image(8, 8, 100, 150, 200);
+
+  dither(first, DitherAlgorithm::Ordered, 2, false);
+  dither(second, DitherAlgorithm::Ordered, 2, false, 4);
+
+  REQUIRE(first.data() == second.data());
+}
+
+TEST_CASE("Dithering rejects unknown algorithms", "[effects][dither]") {
+  auto image = solid_image(4, 4, 128, 128, 128);
+
+  REQUIRE_THROWS_AS(dither(image, static_cast<DitherAlgorithm>(-1), 2, true),
+                    std::invalid_argument);
+}
