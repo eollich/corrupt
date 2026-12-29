@@ -23,3 +23,6 @@ compile_commands.json
 # playwright testing
 /playwright-report/
 /test-results/
+
+# built wasm package
+/corrupt-*.tgz
