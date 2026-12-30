@@ -16,13 +16,16 @@
     "dist"
   ],
   "scripts": {
+    "generate": "node scripts/generate.mjs",
+    "generate:check": "node scripts/generate.mjs --check",
     "build": "bash scripts/build.sh",
     "build:types": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "bash tests/wasm/run.sh",
     "test:package": "bash tests/package/run.sh",
     "test:browser": "npm run build && playwright test",
-    "test:all": "npm test && npm run test:package && npm run test:browser"
+    "test:codegen": "node --test tests/codegen/*.test.mjs",
+    "test:all": "npm run test:codegen && npm test && npm run test:package && npm run test:browser"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
