@@ -513,3 +513,322 @@ test("rejects invalid block size types", () => {
     encoded.delete();
   }
 });
+
+// Dithering bindings
+
+test("exposes the direct dithering function", () => {
+  assert.equal(typeof wasm.dither, "function");
+});
+
+test("exposes distinct dithering algorithm enum values", () => {
+  const { Ordered, FloydSteinberg, Atkinson } = wasm.DitherAlgorithm;
+
+  assert.equal(typeof Ordered.value, "number");
+  assert.equal(typeof FloydSteinberg.value, "number");
+  assert.equal(typeof Atkinson.value, "number");
+
+  assert.equal(
+    new Set([Ordered.value, FloydSteinberg.value, Atkinson.value]).size,
+    3,
+  );
+});
+
+for (const algorithm of ["Ordered", "FloydSteinberg", "Atkinson"]) {
+  test(`accepts ${algorithm} dithering enum`, () => {
+    const image = createImage();
+
+    try {
+      wasm.dither(image, wasm.DitherAlgorithm[algorithm], 2, true, 4);
+
+      assert.equal(image.width(), TEST_WIDTH);
+      assert.equal(image.height(), TEST_HEIGHT);
+      assert.equal(image.data().length, 16);
+    } finally {
+      image.delete();
+    }
+  });
+}
+
+test("applies ordered Bayer dithering directly", () => {
+  const image = wasm.Image.create(
+    2,
+    2,
+    new Uint8Array([
+      128, 128, 128, 255, 128, 128, 128, 128, 128, 128, 128, 58, 128, 128, 128,
+      0,
+    ]),
+  );
+
+  try {
+    wasm.dither(image, wasm.DitherAlgorithm.Ordered, 2, true, 2);
+
+    assert.deepEqual(
+      image.data(),
+      new Uint8Array([
+        0, 0, 0, 255, 255, 255, 255, 128, 255, 255, 255, 58, 0, 0, 0, 0,
+      ]),
+    );
+  } finally {
+    image.delete();
+  }
+});
+
+test("applies Floyd-Steinberg dithering directly", () => {
+  const image = wasm.Image.create(
+    2,
+    1,
+    new Uint8Array([100, 100, 100, 58, 100, 100, 100, 123]),
+  );
+
+  try {
+    wasm.dither(image, wasm.DitherAlgorithm.FloydSteinberg, 2, true, 4);
+
+    assert.deepEqual(
+      image.data(),
+      new Uint8Array([0, 0, 0, 58, 255, 255, 255, 123]),
+    );
+  } finally {
+    image.delete();
+  }
+});
+
+test("applies Atkinson dithering directly", () => {
+  const image = wasm.Image.create(
+    2,
+    1,
+    new Uint8Array([120, 120, 120, 58, 120, 120, 120, 123]),
+  );
+
+  try {
+    wasm.dither(image, wasm.DitherAlgorithm.Atkinson, 2, true, 4);
+
+    assert.deepEqual(
+      image.data(),
+      new Uint8Array([0, 0, 0, 58, 255, 255, 255, 123]),
+    );
+  } finally {
+    image.delete();
+  }
+});
+
+for (const matrixSize of [2, 4, 8]) {
+  test(`accepts ordered dithering matrix size ${matrixSize}`, () => {
+    const image = createImage();
+
+    try {
+      wasm.dither(image, wasm.DitherAlgorithm.Ordered, 2, true, matrixSize);
+
+      const result = image.data();
+
+      assert.equal(result.length, 16);
+
+      for (let i = 0; i < result.length; i += 4) {
+        assert.ok([0, 255].includes(result[i]));
+        assert.equal(result[i], result[i + 1]);
+        assert.equal(result[i], result[i + 2]);
+      }
+    } finally {
+      image.delete();
+    }
+  });
+}
+
+test("forwards the ordered dithering matrix size", () => {
+  const pixels = new Uint8Array([
+    48, 48, 48, 255, 48, 48, 48, 255, 48, 48, 48, 255, 48, 48, 48, 255,
+  ]);
+
+  const first = wasm.Image.create(2, 2, pixels);
+  const second = wasm.Image.create(2, 2, pixels);
+
+  try {
+    wasm.dither(first, wasm.DitherAlgorithm.Ordered, 2, true, 2);
+
+    wasm.dither(second, wasm.DitherAlgorithm.Ordered, 2, true, 4);
+
+    assert.deepEqual(
+      first.data(),
+      new Uint8Array([
+        0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255, 255, 0, 0, 0, 255,
+      ]),
+    );
+
+    assert.deepEqual(
+      second.data(),
+      new Uint8Array([0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255]),
+    );
+  } finally {
+    second.delete();
+    first.delete();
+  }
+});
+
+for (const algorithm of ["Ordered", "FloydSteinberg", "Atkinson"]) {
+  test(`${algorithm} dithering produces monochrome pixels`, () => {
+    const image = createImage();
+
+    try {
+      wasm.dither(image, wasm.DitherAlgorithm[algorithm], 2, true, 4);
+
+      const result = image.data();
+
+      for (let i = 0; i < result.length; i += 4) {
+        assert.equal(result[i], result[i + 1]);
+        assert.equal(result[i], result[i + 2]);
+        assert.ok([0, 255].includes(result[i]));
+      }
+    } finally {
+      image.delete();
+    }
+  });
+
+  test(`${algorithm} dithering preserves primary colors in RGB mode`, () => {
+    const pixels = new Uint8Array([
+      255, 0, 0, 58, 0, 255, 0, 123, 0, 0, 255, 255,
+    ]);
+
+    const image = wasm.Image.create(3, 1, pixels);
+
+    try {
+      wasm.dither(image, wasm.DitherAlgorithm[algorithm], 2, false, 4);
+
+      assert.deepEqual(image.data(), pixels);
+    } finally {
+      image.delete();
+    }
+  });
+
+  test(`${algorithm} dithering preserves alpha in both color modes`, () => {
+    const pixels = createTestPixels();
+
+    for (const monochrome of [true, false]) {
+      const image = createImage();
+
+      try {
+        wasm.dither(image, wasm.DitherAlgorithm[algorithm], 4, monochrome, 4);
+
+        const result = image.data();
+
+        for (let i = 3; i < result.length; i += 4) {
+          assert.equal(result[i], pixels[i]);
+        }
+      } finally {
+        image.delete();
+      }
+    }
+  });
+
+  test(`${algorithm} dithering supports four quantization levels`, () => {
+    const allowed = [0, 85, 170, 255];
+
+    for (const monochrome of [true, false]) {
+      const image = createImage();
+
+      try {
+        wasm.dither(image, wasm.DitherAlgorithm[algorithm], 4, monochrome, 4);
+
+        const result = image.data();
+
+        for (let i = 0; i < result.length; i += 4) {
+          for (let channel = 0; channel < 3; ++channel) {
+            assert.ok(allowed.includes(result[i + channel]));
+          }
+        }
+      } finally {
+        image.delete();
+      }
+    }
+  });
+
+  test(`${algorithm} dithering preserves RGB pixels at 256 levels`, () => {
+    const image = createImage();
+
+    try {
+      wasm.dither(image, wasm.DitherAlgorithm[algorithm], 256, false, 4);
+
+      assert.deepEqual(image.data(), createTestPixels());
+    } finally {
+      image.delete();
+    }
+  });
+
+  test(`${algorithm} dithering is deterministic`, () => {
+    const first = createImage();
+    const second = createImage();
+
+    try {
+      wasm.dither(first, wasm.DitherAlgorithm[algorithm], 4, false, 4);
+
+      wasm.dither(second, wasm.DitherAlgorithm[algorithm], 4, false, 4);
+
+      assert.deepEqual(first.data(), second.data());
+    } finally {
+      second.delete();
+      first.delete();
+    }
+  });
+
+  test(`${algorithm} dithering rejects invalid levels without mutation`, () => {
+    const image = createImage();
+
+    try {
+      for (const levels of [-1, 0, 1, 257]) {
+        assert.throws(() =>
+          wasm.dither(image, wasm.DitherAlgorithm[algorithm], levels, true, 4),
+        );
+
+        assert.deepEqual(image.data(), createTestPixels());
+      }
+    } finally {
+      image.delete();
+    }
+  });
+}
+
+test("ordered dithering rejects invalid matrix sizes without mutation", () => {
+  const image = createImage();
+
+  try {
+    for (const matrixSize of [-1, 0, 1, 3, 5, 16]) {
+      assert.throws(() =>
+        wasm.dither(image, wasm.DitherAlgorithm.Ordered, 2, true, matrixSize),
+      );
+
+      assert.deepEqual(image.data(), createTestPixels());
+    }
+  } finally {
+    image.delete();
+  }
+});
+
+for (const algorithm of ["FloydSteinberg", "Atkinson"]) {
+  test(`${algorithm} dithering ignores the matrix size`, () => {
+    const first = createImage();
+    const second = createImage();
+
+    try {
+      wasm.dither(first, wasm.DitherAlgorithm[algorithm], 2, true, 4);
+
+      wasm.dither(second, wasm.DitherAlgorithm[algorithm], 2, true, 0);
+
+      assert.deepEqual(first.data(), second.data());
+    } finally {
+      second.delete();
+      first.delete();
+    }
+  });
+}
+
+test("direct dithering requires all five arguments", () => {
+  const image = createImage();
+
+  try {
+    assert.throws(() =>
+      wasm.dither(image, wasm.DitherAlgorithm.Ordered, 2, true),
+    );
+
+    assert.deepEqual(image.data(), createTestPixels());
+  } finally {
+    image.delete();
+  }
+});

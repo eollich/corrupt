@@ -3192,3 +3192,411 @@ TEST_CASE("CLI does not insert implicit JPEG encoding transitions",
       get_encoded_effect<FlipJpegBitsEffect>(options.pipeline[1]).probability ==
       0.0001);
 }
+
+// -----------------------------------------------------------------------------
+// Dithering
+// -----------------------------------------------------------------------------
+
+TEST_CASE("CLI applies default dithering parameters",
+          "[cli][decoded][dither]") {
+  const auto options = parse({
+      "corrupt",
+      "input.png",
+      "output.png",
+      "dither",
+  });
+
+  REQUIRE(options.pipeline.size() == 1);
+
+  const auto &effect = get_decoded_effect<DitherEffect>(options.pipeline[0]);
+
+  REQUIRE(effect.algorithm == DitherAlgorithm::Ordered);
+  REQUIRE(effect.levels == 2);
+  REQUIRE(effect.monochrome);
+  REQUIRE(effect.matrix_size == 4);
+}
+
+TEST_CASE("CLI parses custom dithering parameters", "[cli][decoded][dither]") {
+  const auto options = parse({
+      "corrupt",
+      "input.png",
+      "output.png",
+      "dither",
+      "--algorithm",
+      "ordered",
+      "--levels",
+      "4",
+      "--monochrome",
+      "false",
+      "--matrix-size",
+      "8",
+  });
+
+  REQUIRE(options.pipeline.size() == 1);
+
+  const auto &effect = get_decoded_effect<DitherEffect>(options.pipeline[0]);
+
+  REQUIRE(effect.algorithm == DitherAlgorithm::Ordered);
+  REQUIRE(effect.levels == 4);
+  REQUIRE_FALSE(effect.monochrome);
+  REQUIRE(effect.matrix_size == 8);
+}
+
+TEST_CASE("CLI parses all dithering algorithms", "[cli][decoded][dither]") {
+  const auto ordered = parse({
+      "corrupt",
+      "input.png",
+      "output.png",
+      "dither",
+      "--algorithm",
+      "ordered",
+  });
+
+  const auto floyd = parse({
+      "corrupt",
+      "input.png",
+      "output.png",
+      "dither",
+      "--algorithm",
+      "floyd-steinberg",
+  });
+
+  const auto atkinson = parse({
+      "corrupt",
+      "input.png",
+      "output.png",
+      "dither",
+      "--algorithm",
+      "atkinson",
+  });
+
+  REQUIRE(ordered.pipeline.size() == 1);
+  REQUIRE(floyd.pipeline.size() == 1);
+  REQUIRE(atkinson.pipeline.size() == 1);
+
+  REQUIRE(get_decoded_effect<DitherEffect>(ordered.pipeline[0]).algorithm ==
+          DitherAlgorithm::Ordered);
+
+  REQUIRE(get_decoded_effect<DitherEffect>(floyd.pipeline[0]).algorithm ==
+          DitherAlgorithm::FloydSteinberg);
+
+  REQUIRE(get_decoded_effect<DitherEffect>(atkinson.pipeline[0]).algorithm ==
+          DitherAlgorithm::Atkinson);
+}
+
+TEST_CASE("CLI parses both dithering monochrome values",
+          "[cli][decoded][dither]") {
+  const auto monochrome = parse({
+      "corrupt",
+      "input.png",
+      "output.png",
+      "dither",
+      "--monochrome",
+      "true",
+  });
+
+  const auto color = parse({
+      "corrupt",
+      "input.png",
+      "output.png",
+      "dither",
+      "--monochrome",
+      "false",
+  });
+
+  REQUIRE(monochrome.pipeline.size() == 1);
+  REQUIRE(color.pipeline.size() == 1);
+
+  REQUIRE(get_decoded_effect<DitherEffect>(monochrome.pipeline[0]).monochrome);
+
+  REQUIRE_FALSE(get_decoded_effect<DitherEffect>(color.pipeline[0]).monochrome);
+}
+
+TEST_CASE("CLI parses dithering level boundaries", "[cli][decoded][dither]") {
+  for (int levels : {2, 256}) {
+    CAPTURE(levels);
+
+    const auto options = parse({
+        "corrupt",
+        "input.png",
+        "output.png",
+        "dither",
+        "--levels",
+        std::to_string(levels),
+    });
+
+    REQUIRE(options.pipeline.size() == 1);
+
+    REQUIRE(get_decoded_effect<DitherEffect>(options.pipeline[0]).levels ==
+            levels);
+  }
+}
+
+TEST_CASE("CLI parses supported Bayer matrix sizes", "[cli][decoded][dither]") {
+  for (int matrix_size : {2, 4, 8}) {
+    CAPTURE(matrix_size);
+
+    const auto options = parse({
+        "corrupt",
+        "input.png",
+        "output.png",
+        "dither",
+        "--matrix-size",
+        std::to_string(matrix_size),
+    });
+
+    REQUIRE(options.pipeline.size() == 1);
+
+    REQUIRE(get_decoded_effect<DitherEffect>(options.pipeline[0]).matrix_size ==
+            matrix_size);
+  }
+}
+
+TEST_CASE("CLI accepts dithering options in arbitrary order",
+          "[cli][decoded][dither]") {
+  const auto options = parse({
+      "corrupt",
+      "input.png",
+      "output.png",
+      "dither",
+      "--matrix-size",
+      "8",
+      "--monochrome",
+      "false",
+      "--levels",
+      "4",
+      "--algorithm",
+      "atkinson",
+  });
+
+  REQUIRE(options.pipeline.size() == 1);
+
+  const auto &effect = get_decoded_effect<DitherEffect>(options.pipeline[0]);
+
+  REQUIRE(effect.algorithm == DitherAlgorithm::Atkinson);
+  REQUIRE(effect.levels == 4);
+  REQUIRE_FALSE(effect.monochrome);
+  REQUIRE(effect.matrix_size == 8);
+}
+
+TEST_CASE("CLI defers dithering level validation to execution",
+          "[cli][decoded][dither][validation]") {
+  for (int levels : {-1, 0, 1, 257}) {
+    CAPTURE(levels);
+
+    const auto options = parse({
+        "corrupt",
+        "input.png",
+        "output.png",
+        "dither",
+        "--levels",
+        std::to_string(levels),
+    });
+
+    REQUIRE(options.pipeline.size() == 1);
+
+    const auto &effect = get_decoded_effect<DitherEffect>(options.pipeline[0]);
+
+    REQUIRE(effect.levels == levels);
+
+    auto image = Image::create(1, 1, {100, 150, 200, 58});
+
+    REQUIRE_THROWS_AS(apply_effect(image, Effect{effect}),
+                      std::invalid_argument);
+  }
+}
+
+TEST_CASE("CLI defers dithering matrix validation to execution",
+          "[cli][decoded][dither][validation]") {
+  const auto options = parse({
+      "corrupt",
+      "input.png",
+      "output.png",
+      "dither",
+      "--matrix-size",
+      "3",
+  });
+
+  REQUIRE(options.pipeline.size() == 1);
+
+  const auto &effect = get_decoded_effect<DitherEffect>(options.pipeline[0]);
+
+  REQUIRE(effect.matrix_size == 3);
+
+  auto image = Image::create(1, 1, {100, 150, 200, 58});
+
+  REQUIRE_THROWS_AS(apply_effect(image, Effect{effect}), std::invalid_argument);
+}
+
+TEST_CASE("CLI rejects unsupported dithering algorithms",
+          "[cli][decoded][dither][validation]") {
+  for (const auto *value : {
+           "",
+           "unknown",
+           "bayer",
+           "floyd",
+           "ORDERED",
+       }) {
+    CAPTURE(value);
+
+    REQUIRE_THROWS_AS(parse({
+                          "corrupt",
+                          "input.png",
+                          "output.png",
+                          "dither",
+                          "--algorithm",
+                          value,
+                      }),
+                      std::invalid_argument);
+  }
+}
+
+TEST_CASE("CLI rejects malformed dithering boolean values",
+          "[cli][decoded][dither][validation]") {
+  for (const auto *value : {
+           "",
+           "yes",
+           "no",
+           "1",
+           "0",
+           "TRUE",
+           "unknown",
+       }) {
+    CAPTURE(value);
+
+    REQUIRE_THROWS_AS(parse({
+                          "corrupt",
+                          "input.png",
+                          "output.png",
+                          "dither",
+                          "--monochrome",
+                          value,
+                      }),
+                      std::invalid_argument);
+  }
+}
+
+TEST_CASE("CLI rejects malformed dithering integer parameters",
+          "[cli][decoded][dither][validation]") {
+  for (const auto *option : {
+           "--levels",
+           "--matrix-size",
+       }) {
+    for (const auto *value : {
+             "",
+             "abc",
+             "2.5",
+             "4abc",
+             "999999999999999999999",
+         }) {
+      CAPTURE(option, value);
+
+      REQUIRE_THROWS_AS(parse({
+                            "corrupt",
+                            "input.png",
+                            "output.png",
+                            "dither",
+                            option,
+                            value,
+                        }),
+                        std::invalid_argument);
+    }
+  }
+}
+
+TEST_CASE("CLI rejects unknown dithering options",
+          "[cli][decoded][dither][validation]") {
+  for (const auto *option : {
+           "--unknown",
+           "--seed",
+           "--probability",
+           "--direction",
+       }) {
+    CAPTURE(option);
+
+    REQUIRE_THROWS_AS(parse({
+                          "corrupt",
+                          "input.png",
+                          "output.png",
+                          "dither",
+                          option,
+                          "10",
+                      }),
+                      std::invalid_argument);
+  }
+}
+
+TEST_CASE("CLI rejects duplicate dithering options",
+          "[cli][decoded][dither][validation]") {
+  for (const auto *option : {
+           "--algorithm",
+           "--levels",
+           "--monochrome",
+           "--matrix-size",
+       }) {
+    CAPTURE(option);
+
+    REQUIRE_THROWS_AS(parse({
+                          "corrupt",
+                          "input.png",
+                          "output.png",
+                          "dither",
+                          option,
+                          "2",
+                          option,
+                          "4",
+                      }),
+                      std::invalid_argument);
+  }
+}
+
+TEST_CASE("CLI rejects missing dithering option values",
+          "[cli][decoded][dither][validation]") {
+  for (const auto *option : {
+           "--algorithm",
+           "--levels",
+           "--monochrome",
+           "--matrix-size",
+       }) {
+    CAPTURE(option);
+
+    REQUIRE_THROWS_AS(parse({
+                          "corrupt",
+                          "input.png",
+                          "output.png",
+                          "dither",
+                          option,
+                      }),
+                      std::invalid_argument);
+  }
+}
+
+TEST_CASE("CLI preserves independent dithering configurations",
+          "[cli][pipeline][decoded][dither]") {
+  const auto options = parse({
+      "corrupt",      "input.png", "output.png",    "dither",
+      "--algorithm",  "ordered",   "--levels",      "4",
+      "--monochrome", "false",     "--matrix-size", "8",
+      "--then",       "invert",    "--then",        "dither",
+      "--algorithm",  "atkinson",  "--levels",      "2",
+      "--monochrome", "true",
+  });
+
+  REQUIRE(options.pipeline.size() == 3);
+
+  const auto &first = get_decoded_effect<DitherEffect>(options.pipeline[0]);
+
+  get_decoded_effect<InvertEffect>(options.pipeline[1]);
+
+  const auto &second = get_decoded_effect<DitherEffect>(options.pipeline[2]);
+
+  REQUIRE(first.algorithm == DitherAlgorithm::Ordered);
+  REQUIRE(first.levels == 4);
+  REQUIRE_FALSE(first.monochrome);
+  REQUIRE(first.matrix_size == 8);
+
+  REQUIRE(second.algorithm == DitherAlgorithm::Atkinson);
+  REQUIRE(second.levels == 2);
+  REQUIRE(second.monochrome);
+  REQUIRE(second.matrix_size == 4);
+}

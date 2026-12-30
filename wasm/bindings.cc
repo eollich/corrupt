@@ -155,6 +155,24 @@ ScanlineDirection parse_direction(const emscripten::val &value) {
   throw std::invalid_argument("invalid scanline direction");
 }
 
+DitherAlgorithm parse_dither_algorithm(const emscripten::val &value) {
+  const auto algorithm = parse_string(value);
+
+  if (algorithm == "ordered") {
+    return DitherAlgorithm::Ordered;
+  }
+
+  if (algorithm == "floyd-steinberg") {
+    return DitherAlgorithm::FloydSteinberg;
+  }
+
+  if (algorithm == "atkinson") {
+    return DitherAlgorithm::Atkinson;
+  }
+
+  throw std::invalid_argument("Invalid dithering algorithm: " + algorithm);
+}
+
 Encoding parse_encoding(const emscripten::val &config) {
   const auto format = parse_string(config["format"]);
 
@@ -217,6 +235,15 @@ PipelineStep parse_step(const emscripten::val &config) {
         parse_number(config["maxLuma"]),
         parse_bool(config["ascending"]),
         parse_direction(config["direction"]),
+    }};
+  }
+
+  if (type == "dither") {
+    return Effect{DitherEffect{
+        .algorithm = parse_dither_algorithm(config["algorithm"]),
+        .levels = parse_int(config["levels"]),
+        .monochrome = parse_bool(config["monochrome"]),
+        .matrix_size = parse_int(config["matrixSize"]),
     }};
   }
 
@@ -379,11 +406,17 @@ EMSCRIPTEN_BINDINGS(corrupt_module) {
       .value("Vertical", ScanlineDirection::Vertical)
       .value("Both", ScanlineDirection::Both);
 
+  enum_<DitherAlgorithm>("DitherAlgorithm")
+      .value("Ordered", DitherAlgorithm::Ordered)
+      .value("FloydSteinberg", DitherAlgorithm::FloydSteinberg)
+      .value("Atkinson", DitherAlgorithm::Atkinson);
+
   function("invert", &invert);
   function("flipBits", &flip_bits);
   function("shiftRBChannels", &shift_rb_channels);
   function("shiftScanlines", &shift_scanlines);
   function("sortPixels", &sort_pixels);
+  function("dither", &dither);
   function("flipEncodedBits", &flip_encoded_bits_js);
   function("replaceBytes", &replace_bytes_js);
   function("swapBlocks", &swap_blocks_js);

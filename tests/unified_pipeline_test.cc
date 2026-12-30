@@ -3,10 +3,10 @@
 #include "encoded_image.h"
 #include "encoded_pipeline.h"
 #include "image.h"
-#include "pipeline.h"
-#include "unified_pipeline.h"
 #include "jpeg.h"
 #include "jpeg_effects.h"
+#include "pipeline.h"
+#include "unified_pipeline.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -1190,4 +1190,314 @@ TEST_CASE("Unified pipeline preserves completed transitions after JPEG effect "
 
   REQUIRE(std::holds_alternative<EncodedImage>(state));
   REQUIRE(std::get<EncodedImage>(state).data() == expected.data());
+}
+
+// -----------------------------------------------------------------------------
+// Dithering
+// -----------------------------------------------------------------------------
+
+TEST_CASE("Unified pipeline dispatches all dithering algorithms",
+          "[unified-pipeline][dither][dispatch]") {
+  for (const auto algorithm : {
+           DitherAlgorithm::Ordered,
+           DitherAlgorithm::FloydSteinberg,
+           DitherAlgorithm::Atkinson,
+       }) {
+    for (bool monochrome : {true, false}) {
+      PipelineState state = make_image();
+      auto expected = make_image();
+
+      const DitherEffect config{
+          .algorithm = algorithm,
+          .levels = 4,
+          .monochrome = monochrome,
+          .matrix_size = 8,
+      };
+
+      apply_step(state, Effect{config});
+
+      dither(expected, algorithm, 4, monochrome, 8);
+
+      REQUIRE(std::holds_alternative<Image>(state));
+      REQUIRE(std::get<Image>(state).data() == expected.data());
+    }
+  }
+}
+
+TEST_CASE("Unified pipeline decodes images before dithering",
+          "[unified-pipeline][dither][transition]") {
+  PipelineState state = make_encoded_image();
+  auto expected = make_image();
+
+  dither(expected, DitherAlgorithm::Atkinson, 2, true);
+
+  const UnifiedPipeline pipeline{
+      DecodeStep{},
+      Effect{DitherEffect{
+          .algorithm = DitherAlgorithm::Atkinson,
+      }},
+  };
+
+  apply_pipeline(state, pipeline);
+
+  REQUIRE(std::holds_alternative<Image>(state));
+
+  const auto &actual = std::get<Image>(state);
+
+  REQUIRE(actual.width() == expected.width());
+  REQUIRE(actual.height() == expected.height());
+  REQUIRE(actual.data() == expected.data());
+}
+
+TEST_CASE("Unified pipeline encodes dithered images as PNG",
+          "[unified-pipeline][dither][transition]") {
+  PipelineState state = make_encoded_image();
+  auto decoded = make_image();
+
+  dither(decoded, DitherAlgorithm::Ordered, 4, false, 8);
+
+  const auto expected = decoded.encode(PngEncoding{});
+
+  const UnifiedPipeline pipeline{
+      DecodeStep{},
+      Effect{DitherEffect{
+          .algorithm = DitherAlgorithm::Ordered,
+          .levels = 4,
+          .monochrome = false,
+          .matrix_size = 8,
+      }},
+      EncodeStep{PngEncoding{}},
+  };
+
+  apply_pipeline(state, pipeline);
+
+  REQUIRE(std::holds_alternative<EncodedImage>(state));
+  REQUIRE(std::get<EncodedImage>(state).data() == expected.data());
+}
+
+TEST_CASE("Unified pipeline preserves dithered pixels through PNG round trip",
+          "[unified-pipeline][dither][transition]") {
+  PipelineState state = make_image();
+  auto expected = make_image();
+
+  dither(expected, DitherAlgorithm::FloydSteinberg, 2, true);
+
+  const UnifiedPipeline pipeline{
+      Effect{DitherEffect{
+          .algorithm = DitherAlgorithm::FloydSteinberg,
+      }},
+      EncodeStep{PngEncoding{}},
+      DecodeStep{},
+  };
+
+  apply_pipeline(state, pipeline);
+
+  REQUIRE(std::holds_alternative<Image>(state));
+
+  const auto &actual = std::get<Image>(state);
+
+  REQUIRE(actual.width() == expected.width());
+  REQUIRE(actual.height() == expected.height());
+  REQUIRE(actual.data() == expected.data());
+}
+
+TEST_CASE("Unified pipeline supports JPEG round trip after dithering",
+          "[unified-pipeline][dither][jpeg][transition]") {
+  PipelineState state = make_jpeg_unified_image();
+  auto decoded = make_jpeg_unified_image();
+
+  dither(decoded, DitherAlgorithm::Atkinson, 4, false);
+
+  const auto expected = decoded.encode(JpegEncoding{90}).decode();
+
+  const UnifiedPipeline pipeline{
+      Effect{DitherEffect{
+          .algorithm = DitherAlgorithm::Atkinson,
+          .levels = 4,
+          .monochrome = false,
+      }},
+      EncodeStep{JpegEncoding{90}},
+      DecodeStep{},
+  };
+
+  apply_pipeline(state, pipeline);
+
+  REQUIRE(std::holds_alternative<Image>(state));
+
+  const auto &actual = std::get<Image>(state);
+
+  REQUIRE(actual.width() == expected.width());
+  REQUIRE(actual.height() == expected.height());
+  REQUIRE(actual.data() == expected.data());
+}
+
+TEST_CASE("Unified pipeline combines dithering with decoded effects",
+          "[unified-pipeline][dither][mixed]") {
+  PipelineState state = make_image();
+  auto expected = make_image();
+
+  invert(expected);
+  dither(expected, DitherAlgorithm::Ordered, 4, false, 8);
+  shift_rb_channels(expected, 1);
+
+  const UnifiedPipeline pipeline{
+      Effect{InvertEffect{}},
+      Effect{DitherEffect{
+          .algorithm = DitherAlgorithm::Ordered,
+          .levels = 4,
+          .monochrome = false,
+          .matrix_size = 8,
+      }},
+      Effect{ShiftRBEffect{1}},
+  };
+
+  apply_pipeline(state, pipeline);
+
+  REQUIRE(std::holds_alternative<Image>(state));
+  REQUIRE(std::get<Image>(state).data() == expected.data());
+}
+
+TEST_CASE("Unified pipeline combines dithering with raw encoded effects",
+          "[unified-pipeline][dither][mixed]") {
+  PipelineState state = make_encoded_image();
+  auto decoded = make_image();
+
+  dither(decoded, DitherAlgorithm::FloydSteinberg, 2, true);
+
+  auto expected = decoded.encode(PngEncoding{});
+
+  flip_encoded_bits(expected, 1.0, 58, ByteRange{0, 4});
+
+  const UnifiedPipeline pipeline{
+      DecodeStep{},
+      Effect{DitherEffect{
+          .algorithm = DitherAlgorithm::FloydSteinberg,
+      }},
+      EncodeStep{PngEncoding{}},
+      EncodedEffect{
+          FlipEncodedBitsEffect{1.0, 58, ByteRange{0, 4}},
+      },
+  };
+
+  apply_pipeline(state, pipeline);
+
+  REQUIRE(std::holds_alternative<EncodedImage>(state));
+  REQUIRE(std::get<EncodedImage>(state).data() == expected.data());
+}
+
+TEST_CASE("Unified pipeline combines dithering with JPEG-aware effects",
+          "[unified-pipeline][dither][jpeg][mixed]") {
+  PipelineState state = make_jpeg_unified_image();
+  auto decoded = make_jpeg_unified_image();
+
+  dither(decoded, DitherAlgorithm::Atkinson, 4, false);
+
+  auto expected = decoded.encode(JpegEncoding{85});
+
+  flip_jpeg_bits(expected, 0.1, 58);
+  replace_jpeg_bytes(expected, 0.25, 123);
+
+  const UnifiedPipeline pipeline{
+      Effect{DitherEffect{
+          .algorithm = DitherAlgorithm::Atkinson,
+          .levels = 4,
+          .monochrome = false,
+      }},
+      EncodeStep{JpegEncoding{85}},
+      EncodedEffect{FlipJpegBitsEffect{0.1, 58}},
+      EncodedEffect{ReplaceJpegBytesEffect{0.25, 123}},
+  };
+
+  apply_pipeline(state, pipeline);
+
+  REQUIRE(std::holds_alternative<EncodedImage>(state));
+
+  const auto &actual = std::get<EncodedImage>(state);
+
+  REQUIRE(is_jpeg(actual));
+  REQUIRE(actual.data() == expected.data());
+}
+
+TEST_CASE("Unified pipeline rejects dithering on encoded images",
+          "[unified-pipeline][dither][validation]") {
+  PipelineState state = make_encoded_image();
+  const auto expected = make_encoded_image();
+
+  for (const auto algorithm : {
+           DitherAlgorithm::Ordered,
+           DitherAlgorithm::FloydSteinberg,
+           DitherAlgorithm::Atkinson,
+       }) {
+    REQUIRE_THROWS_AS(apply_step(state, Effect{DitherEffect{
+                                            .algorithm = algorithm,
+                                        }}),
+                      std::invalid_argument);
+
+    REQUIRE(std::holds_alternative<EncodedImage>(state));
+    REQUIRE(std::get<EncodedImage>(state).data() == expected.data());
+  }
+}
+
+TEST_CASE("Unified pipeline propagates invalid dithering levels",
+          "[unified-pipeline][dither][validation]") {
+  const auto expected = make_image();
+
+  for (const auto algorithm : {
+           DitherAlgorithm::Ordered,
+           DitherAlgorithm::FloydSteinberg,
+           DitherAlgorithm::Atkinson,
+       }) {
+    for (int levels : {-1, 0, 1, 257}) {
+      PipelineState state = make_image();
+
+      REQUIRE_THROWS_AS(apply_step(state, Effect{DitherEffect{
+                                              .algorithm = algorithm,
+                                              .levels = levels,
+                                          }}),
+                        std::invalid_argument);
+
+      REQUIRE(std::holds_alternative<Image>(state));
+      REQUIRE(std::get<Image>(state).data() == expected.data());
+    }
+  }
+}
+
+TEST_CASE("Unified pipeline propagates invalid dithering matrix sizes",
+          "[unified-pipeline][dither][validation]") {
+  const auto expected = make_image();
+
+  for (int matrix_size : {-1, 0, 1, 3, 5, 16}) {
+    PipelineState state = make_image();
+
+    REQUIRE_THROWS_AS(apply_step(state, Effect{DitherEffect{
+                                            .matrix_size = matrix_size,
+                                        }}),
+                      std::invalid_argument);
+
+    REQUIRE(std::holds_alternative<Image>(state));
+    REQUIRE(std::get<Image>(state).data() == expected.data());
+  }
+}
+
+TEST_CASE("Unified pipeline preserves completed steps after dithering failure",
+          "[unified-pipeline][dither][validation]") {
+  PipelineState state = make_encoded_image();
+  auto expected = make_image();
+
+  invert(expected);
+
+  const UnifiedPipeline pipeline{
+      DecodeStep{},
+      Effect{InvertEffect{}},
+      Effect{DitherEffect{
+          .levels = 1,
+      }},
+      Effect{InvertEffect{}},
+      EncodeStep{PngEncoding{}},
+  };
+
+  REQUIRE_THROWS_AS(apply_pipeline(state, pipeline), std::invalid_argument);
+
+  REQUIRE(std::holds_alternative<Image>(state));
+  REQUIRE(std::get<Image>(state).data() == expected.data());
 }

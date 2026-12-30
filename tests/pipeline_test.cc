@@ -125,6 +125,12 @@ TEST_CASE("Pipeline dispatches all supported effects", "[pipeline]") {
           true,
           ScanlineDirection::Horizontal,
       },
+      DitherEffect{
+          .algorithm = DitherAlgorithm::Ordered,
+          .levels = 4,
+          .monochrome = false,
+          .matrix_size = 8,
+      },
   };
 
   invert(expected);
@@ -132,6 +138,7 @@ TEST_CASE("Pipeline dispatches all supported effects", "[pipeline]") {
   shift_rb_channels(expected, 1);
   shift_scanlines(expected, 0.75, 1, 1, 58, ScanlineDirection::Both);
   sort_pixels(expected, 0.0, 255.0, true, ScanlineDirection::Horizontal);
+  dither(expected, DitherAlgorithm::Ordered, 4, false, 8);
 
   apply_pipeline(actual, pipeline);
 
@@ -146,4 +153,200 @@ TEST_CASE("Pipeline propagates effect validation errors", "[pipeline]") {
   };
 
   REQUIRE_THROWS_AS(apply_pipeline(image, pipeline), std::invalid_argument);
+}
+
+TEST_CASE("Pipeline supports default dithering configuration",
+          "[pipeline][dither]") {
+  const DitherEffect config{};
+
+  REQUIRE(config.algorithm == DitherAlgorithm::Ordered);
+  REQUIRE(config.levels == 2);
+  REQUIRE(config.monochrome);
+  REQUIRE(config.matrix_size == 4);
+}
+
+TEST_CASE("Pipeline dispatches all dithering algorithms",
+          "[pipeline][dither]") {
+  const std::vector<std::uint8_t> pixels{
+      100, 150, 200, 58,  120, 130, 140, 123,
+      50,  100, 150, 255, 200, 150, 100, 0,
+  };
+
+  for (const auto algorithm : {
+           DitherAlgorithm::Ordered,
+           DitherAlgorithm::FloydSteinberg,
+           DitherAlgorithm::Atkinson,
+       }) {
+    for (bool monochrome : {true, false}) {
+      auto actual = Image::create(2, 2, pixels);
+      auto expected = actual;
+
+      const Pipeline pipeline{
+          DitherEffect{
+              .algorithm = algorithm,
+              .levels = 4,
+              .monochrome = monochrome,
+              .matrix_size = 8,
+          },
+      };
+
+      dither(expected, algorithm, 4, monochrome, 8);
+      apply_pipeline(actual, pipeline);
+
+      REQUIRE(actual.data() == expected.data());
+    }
+  }
+}
+
+TEST_CASE("Pipeline forwards dithering matrix size", "[pipeline][dither]") {
+  const std::vector<std::uint8_t> pixels{
+      48, 48, 48, 255, 48, 48, 48, 255, 48, 48, 48, 255, 48, 48, 48, 255,
+  };
+
+  auto first = Image::create(2, 2, pixels);
+  auto second = first;
+
+  apply_pipeline(first, {
+                            DitherEffect{
+                                .matrix_size = 2,
+                            },
+                        });
+
+  apply_pipeline(second, {
+                             DitherEffect{
+                                 .matrix_size = 4,
+                             },
+                         });
+
+  const std::vector<std::uint8_t> first_expected{
+      0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255, 255, 0, 0, 0, 255,
+  };
+
+  const std::vector<std::uint8_t> second_expected{
+      0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255,
+  };
+
+  REQUIRE(first.data() == first_expected);
+  REQUIRE(second.data() == second_expected);
+  REQUIRE(first.data() != second.data());
+
+  auto invalid = Image::create(2, 2, pixels);
+
+  REQUIRE_THROWS_AS(apply_pipeline(invalid,
+                                   {
+                                       DitherEffect{
+                                           .matrix_size = 3,
+                                       },
+                                   }),
+                    std::invalid_argument);
+
+  REQUIRE(invalid.data() == pixels);
+}
+
+TEST_CASE("Pipeline composes dithering with other effects",
+          "[pipeline][dither]") {
+  const std::vector<std::uint8_t> pixels{
+      100, 150, 200, 58,  120, 130, 140, 123,
+      50,  100, 150, 255, 200, 150, 100, 0,
+  };
+
+  auto actual = Image::create(2, 2, pixels);
+  auto expected = actual;
+
+  const Pipeline pipeline{
+      InvertEffect{},
+      DitherEffect{
+          .algorithm = DitherAlgorithm::Atkinson,
+          .levels = 2,
+          .monochrome = true,
+      },
+      ShiftRBEffect{1},
+  };
+
+  invert(expected);
+  dither(expected, DitherAlgorithm::Atkinson, 2, true);
+  shift_rb_channels(expected, 1);
+
+  apply_pipeline(actual, pipeline);
+
+  REQUIRE(actual.data() == expected.data());
+}
+
+TEST_CASE("Pipeline supports repeated dithering effects",
+          "[pipeline][dither]") {
+  const std::vector<std::uint8_t> pixels{
+      100, 150, 200, 58,  120, 130, 140, 123,
+      50,  100, 150, 255, 200, 150, 100, 0,
+  };
+
+  auto actual = Image::create(2, 2, pixels);
+  auto expected = actual;
+
+  const Pipeline pipeline{
+      DitherEffect{
+          .algorithm = DitherAlgorithm::Ordered,
+          .levels = 4,
+          .monochrome = false,
+          .matrix_size = 8,
+      },
+      DitherEffect{
+          .algorithm = DitherAlgorithm::FloydSteinberg,
+          .levels = 2,
+          .monochrome = true,
+      },
+  };
+
+  dither(expected, DitherAlgorithm::Ordered, 4, false, 8);
+  dither(expected, DitherAlgorithm::FloydSteinberg, 2, true);
+
+  apply_pipeline(actual, pipeline);
+
+  REQUIRE(actual.data() == expected.data());
+}
+
+TEST_CASE("Pipeline propagates invalid dithering levels",
+          "[pipeline][dither][validation]") {
+  const std::vector<std::uint8_t> pixels{
+      100,
+      150,
+      200,
+      58,
+  };
+
+  for (const auto algorithm : {
+           DitherAlgorithm::Ordered,
+           DitherAlgorithm::FloydSteinberg,
+           DitherAlgorithm::Atkinson,
+       }) {
+    for (int levels : {-1, 0, 1, 257}) {
+      auto image = Image::create(1, 1, pixels);
+
+      const Pipeline pipeline{
+          DitherEffect{
+              .algorithm = algorithm,
+              .levels = levels,
+          },
+      };
+
+      REQUIRE_THROWS_AS(apply_pipeline(image, pipeline), std::invalid_argument);
+
+      REQUIRE(image.data() == pixels);
+    }
+  }
+}
+
+TEST_CASE("Pipeline propagates invalid dithering algorithms",
+          "[pipeline][dither][validation]") {
+  auto image = Image::create(1, 1, {100, 150, 200, 58});
+  const auto original = image.data();
+
+  const Pipeline pipeline{
+      DitherEffect{
+          .algorithm = static_cast<DitherAlgorithm>(-1),
+      },
+  };
+
+  REQUIRE_THROWS_AS(apply_pipeline(image, pipeline), std::invalid_argument);
+
+  REQUIRE(image.data() == original);
 }

@@ -1,3 +1,4 @@
+#include "effects.h"
 #include "pipeline.h"
 #include <type_traits>
 
@@ -18,6 +19,9 @@ void apply_effect(Image &image, const Effect &effect) {
         } else if constexpr (std::is_same_v<T, PixelSortEffect>) {
           sort_pixels(image, config.min_luma, config.max_luma, config.ascending,
                       config.direction);
+        } else if constexpr (std::is_same_v<T, DitherEffect>) {
+          dither(image, config.algorithm, config.levels, config.monochrome,
+                 config.matrix_size);
         }
       },
       effect);

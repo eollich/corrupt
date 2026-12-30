@@ -51,6 +51,8 @@ export type {
   WasmEncodedImage,
   WasmPipeline,
   WasmPipelineStep,
+  WasmDitherAlgorithm,
+  WasmDitherAlgorithmEnum,
 } from "./wasm.js";
 
 export {

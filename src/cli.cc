@@ -125,6 +125,30 @@ bool parse_order(std::string_view value) {
   throw std::invalid_argument("Invalid sort order: " + std::string(value));
 }
 
+DitherAlgorithm parse_dither_algorithm(std::string_view value) {
+  if (value == "ordered") {
+    return DitherAlgorithm::Ordered;
+  }
+  if (value == "floyd-steinberg") {
+    return DitherAlgorithm::FloydSteinberg;
+  }
+  if (value == "atkinson") {
+    return DitherAlgorithm::Atkinson;
+  }
+  throw std::invalid_argument("Invalid dithering algorithm: " +
+                              std::string(value));
+}
+
+bool parse_bool(std::string_view value) {
+  if (value == "true") {
+    return true;
+  }
+  if (value == "false") {
+    return false;
+  }
+  throw std::invalid_argument("Invalid boolean value: " + std::string(value));
+}
+
 std::optional<ByteRange> parse_range(Arguments &args) {
   const bool has_begin = args.contains("--begin");
   const bool has_end = args.contains("--end");
@@ -200,6 +224,14 @@ Effect parse_effect(std::string_view name, Arguments &args) {
         .ascending = parse_order(get_string(args, "--order", "ascending")),
         .direction =
             parse_direction(get_string(args, "--direction", "horizontal"))};
+  } else if (name == "dither") {
+    effect = DitherEffect{
+        .algorithm =
+            parse_dither_algorithm(get_string(args, "--algorithm", "ordered")),
+        .levels = get_number(args, "--levels", 2),
+        .monochrome = parse_bool(get_string(args, "--monochrome", "true")),
+        .matrix_size = get_number(args, "--matrix-size", 4),
+    };
   } else {
     throw std::invalid_argument("Unknown effect: " + std::string(name));
   }
@@ -370,6 +402,12 @@ Decoded effects:
     --order <order>          Default: ascending
     --direction <direction>  Default: horizontal
 
+  dither
+    --algorithm <algorithm>  Default: ordered
+    --levels <integer>       Default: 2 (2-256)
+    --monochrome <boolean>   Default: true
+    --matrix-size <integer>  Default: 4 (ordered only)
+
 Raw encoded effects:
   flip-encoded-bits
     --probability <number>   Default: 0.0001
@@ -428,6 +466,15 @@ Directions:
 
 Sort orders:
   ascending, descending
+
+Dithering algorithms:
+  ordered, floyd-steinberg, atkinson
+
+Dithering matrix sizes:
+  2, 4, 8 (ordered only)
+
+Boolean values:
+  true, false
 
 Pipeline behavior:
   The first step determines the initial image representation.

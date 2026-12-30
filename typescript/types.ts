@@ -1,5 +1,7 @@
 export type ScanlineDirection = "horizontal" | "vertical" | "both";
 
+export type DitherAlgorithm = "ordered" | "floyd-steinberg" | "atkinson";
+
 export interface ByteRange {
   begin: number;
   end: number;
@@ -37,12 +39,21 @@ export interface PixelSortEffect {
   direction?: ScanlineDirection;
 }
 
+export interface DitherEffect {
+  type: "dither";
+  algorithm?: DitherAlgorithm;
+  levels?: number;
+  monochrome?: boolean;
+  matrixSize?: number;
+}
+
 export type DecodedEffect =
   | InvertEffect
   | FlipBitsEffect
   | ShiftRBEffect
   | ScanlineEffect
-  | PixelSortEffect;
+  | PixelSortEffect
+  | DitherEffect;
 
 export interface FlipEncodedBitsEffect {
   type: "flip-encoded-bits";

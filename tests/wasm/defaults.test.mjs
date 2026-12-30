@@ -37,6 +37,12 @@ test("exports the expected effect defaults", () => {
       ascending: true,
       direction: "horizontal",
     },
+    dither: {
+      algorithm: "ordered",
+      levels: 2,
+      monochrome: true,
+      matrixSize: 4,
+    },
     "flip-encoded-bits": {
       probability: 0.0001,
       seed: 58,
@@ -444,4 +450,221 @@ test("rejects unknown pipeline step types", () => {
     () => normalizeStep({ type: "unknown-effect" }),
     /Unknown pipeline step/,
   );
+});
+// Dithering normalization
+
+test("preserves explicitly provided dithering parameters", () => {
+  const step = {
+    type: "dither",
+    algorithm: "floyd-steinberg",
+    levels: 4,
+    monochrome: false,
+    matrixSize: 8,
+  };
+
+  assert.deepEqual(normalizeStep(step), step);
+});
+
+test("preserves all supported dithering algorithms", () => {
+  for (const algorithm of ["ordered", "floyd-steinberg", "atkinson"]) {
+    const result = normalizeStep({
+      type: "dither",
+      algorithm,
+    });
+
+    assert.equal(result.algorithm, algorithm);
+  }
+});
+
+test("fills only missing dithering parameters", () => {
+  assert.deepEqual(
+    normalizeStep({
+      type: "dither",
+      algorithm: "atkinson",
+      levels: 4,
+    }),
+    {
+      type: "dither",
+      algorithm: "atkinson",
+      levels: 4,
+      monochrome: true,
+      matrixSize: 4,
+    },
+  );
+});
+
+test("preserves explicitly provided dithering matrix sizes", () => {
+  for (const matrixSize of [2, 4, 8]) {
+    const result = normalizeStep({
+      type: "dither",
+      matrixSize,
+    });
+
+    assert.equal(result.matrixSize, matrixSize);
+  }
+});
+
+test("preserves false monochrome configuration", () => {
+  assert.deepEqual(
+    normalizeStep({
+      type: "dither",
+      monochrome: false,
+    }),
+    {
+      type: "dither",
+      algorithm: "ordered",
+      levels: 2,
+      monochrome: false,
+      matrixSize: 4,
+    },
+  );
+});
+
+test("preserves zero dithering parameters", () => {
+  const result = normalizeStep({
+    type: "dither",
+    levels: 0,
+    matrixSize: 0,
+  });
+
+  assert.equal(result.levels, 0);
+  assert.equal(result.matrixSize, 0);
+});
+
+test("applies defaults to explicitly undefined dithering parameters", () => {
+  assert.deepEqual(
+    normalizeStep({
+      type: "dither",
+      algorithm: undefined,
+      levels: undefined,
+      monochrome: undefined,
+      matrixSize: undefined,
+    }),
+    {
+      type: "dither",
+      algorithm: "ordered",
+      levels: 2,
+      monochrome: true,
+      matrixSize: 4,
+    },
+  );
+});
+
+test("normalizes a complete pipeline containing dithering", () => {
+  const pipeline = [
+    { type: "decode" },
+    { type: "dither" },
+    {
+      type: "dither",
+      algorithm: "atkinson",
+      levels: 4,
+      monochrome: false,
+    },
+    { type: "flip-bits", seed: 123 },
+    { type: "encode", format: "png" },
+  ];
+
+  assert.deepEqual(normalizePipeline(pipeline), [
+    {
+      type: "decode",
+    },
+    {
+      type: "dither",
+      algorithm: "ordered",
+      levels: 2,
+      monochrome: true,
+      matrixSize: 4,
+    },
+    {
+      type: "dither",
+      algorithm: "atkinson",
+      levels: 4,
+      monochrome: false,
+      matrixSize: 4,
+    },
+    {
+      type: "flip-bits",
+      probability: 0.02,
+      seed: 123,
+    },
+    {
+      type: "encode",
+      format: "png",
+    },
+  ]);
+});
+
+test("does not mutate the original dithering step", () => {
+  const step = Object.freeze({
+    type: "dither",
+    algorithm: "atkinson",
+    monochrome: false,
+  });
+
+  const result = normalizeStep(step);
+
+  assert.deepEqual(step, {
+    type: "dither",
+    algorithm: "atkinson",
+    monochrome: false,
+  });
+
+  assert.notEqual(result, step);
+
+  assert.deepEqual(result, {
+    type: "dither",
+    algorithm: "atkinson",
+    levels: 2,
+    monochrome: false,
+    matrixSize: 4,
+  });
+});
+
+test("modifying normalized dithering parameters does not modify defaults", () => {
+  const result = normalizeStep({
+    type: "dither",
+  });
+
+  result.algorithm = "atkinson";
+  result.levels = 8;
+  result.monochrome = false;
+  result.matrixSize = 2;
+
+  assert.deepEqual(EFFECT_DEFAULTS.dither, {
+    algorithm: "ordered",
+    levels: 2,
+    monochrome: true,
+    matrixSize: 4,
+  });
+});
+
+test("leaves dithering parameter validation to the engine", () => {
+  for (const levels of [-1, 0, 1, 257, 2.5]) {
+    const result = normalizeStep({
+      type: "dither",
+      levels,
+    });
+
+    assert.equal(result.levels, levels);
+  }
+
+  for (const matrixSize of [-1, 0, 1, 3, 5, 16, 4.5]) {
+    const result = normalizeStep({
+      type: "dither",
+      matrixSize,
+    });
+
+    assert.equal(result.matrixSize, matrixSize);
+  }
+});
+
+test("leaves dithering algorithm validation to the WASM parser", () => {
+  for (const algorithm of ["unknown", "Ordered", "floyd_steinberg", ""]) {
+    const result = normalizeStep({
+      type: "dither",
+      algorithm,
+    });
+
+    assert.equal(result.algorithm, algorithm);
+  }
 });

@@ -43,6 +43,16 @@ export interface WasmScanlineDirectionEnum {
   readonly Both: WasmScanlineDirection;
 }
 
+export interface WasmDitherAlgorithm {
+  readonly value: number;
+}
+
+export interface WasmDitherAlgorithmEnum {
+  readonly Ordered: WasmDitherAlgorithm;
+  readonly FloydSteinberg: WasmDitherAlgorithm;
+  readonly Atkinson: WasmDitherAlgorithm;
+}
+
 type NormalizeStep<T> = T extends PipelineStep
   ? Required<Omit<T, "range" | "quality">> &
       Pick<T, Extract<keyof T, "range" | "quality">>
@@ -64,6 +74,7 @@ export interface WasmModule {
   readonly Image: WasmImageClass;
   readonly EncodedImage: WasmEncodedImageClass;
   readonly ScanlineDirection: WasmScanlineDirectionEnum;
+  readonly DitherAlgorithm: WasmDitherAlgorithmEnum;
   readonly FS: WasmFileSystem;
 
   //decoded effects
@@ -89,6 +100,14 @@ export interface WasmModule {
     maxLuma: number,
     ascending: boolean,
     direction: WasmScanlineDirection,
+  ): void;
+
+  dither(
+    image: WasmImage,
+    algorithm: WasmDitherAlgorithm,
+    levels: number,
+    monochrome: boolean,
+    matrixSize: number,
   ): void;
 
   //encoded effects

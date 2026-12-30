@@ -548,3 +548,412 @@ test("effects in one instance do not affect another", async () => {
     firstImage.delete();
   }
 });
+
+// Dithering memory ownership
+
+for (const [algorithm, enumName] of [
+  ["ordered", "Ordered"],
+  ["floyd-steinberg", "FloydSteinberg"],
+  ["atkinson", "Atkinson"],
+]) {
+  test(`${algorithm} dithering does not modify input pixels`, () => {
+    const { wasm } = context.corrupt;
+
+    const pixels = createTestPixels();
+    const original = pixels.slice();
+
+    const image = createImage(pixels);
+
+    try {
+      wasm.dither(image, wasm.DitherAlgorithm[enumName], 2, true, 4);
+
+      assert.deepEqual(pixels, original);
+      assert.notDeepEqual(image.data(), original);
+    } finally {
+      image.delete();
+    }
+  });
+
+  test(`${algorithm} dithering preserves previously returned pixels`, () => {
+    const { wasm } = context.corrupt;
+    const image = createImage();
+
+    try {
+      const original = image.data();
+
+      wasm.dither(image, wasm.DitherAlgorithm[enumName], 2, true, 4);
+
+      assert.deepEqual(original, createTestPixels());
+      assert.notDeepEqual(original, image.data());
+    } finally {
+      image.delete();
+    }
+  });
+
+  test(`${algorithm} dithered pixels survive Image destruction`, () => {
+    const { corrupt, bytes } = context;
+    const { wasm } = corrupt;
+
+    const expected = corrupt.runPipeline(bytes, [
+      { type: "decode" },
+      { type: "dither", algorithm },
+    ]);
+
+    const image = createImage();
+
+    let output;
+
+    try {
+      wasm.dither(image, wasm.DitherAlgorithm[enumName], 2, true, 4);
+
+      output = image.data();
+    } finally {
+      image.delete();
+    }
+
+    assert.deepEqual(output, expected.data);
+
+    output[0] = 58;
+
+    assert.equal(output[0], 58);
+  });
+
+  test(`${algorithm} pipeline preserves input bytes`, () => {
+    const { corrupt, bytes } = context;
+
+    const input = bytes.slice();
+    const original = input.slice();
+
+    corrupt.runPipeline(input, [
+      { type: "decode" },
+      { type: "dither", algorithm },
+      { type: "encode", format: "png" },
+    ]);
+
+    assert.deepEqual(input, original);
+  });
+
+  test(`${algorithm} pipeline results have independent buffers`, () => {
+    const { corrupt, bytes } = context;
+
+    const pipeline = [{ type: "decode" }, { type: "dither", algorithm }];
+
+    const first = corrupt.runPipeline(bytes, pipeline);
+    const second = corrupt.runPipeline(bytes, pipeline);
+
+    const expected = second.data.slice();
+
+    assert.equal(first.type, "decoded");
+    assert.equal(second.type, "decoded");
+
+    assert.notEqual(first.data, second.data);
+    assert.notEqual(first.data.buffer, second.data.buffer);
+    assert.deepEqual(first, second);
+
+    first.data.fill(58);
+
+    assert.deepEqual(second.data, expected);
+  });
+
+  test(`${algorithm} supports repeated pipeline execution`, () => {
+    const { corrupt, bytes } = context;
+
+    const pipeline = [
+      { type: "decode" },
+      {
+        type: "dither",
+        algorithm,
+        levels: 4,
+        monochrome: false,
+      },
+      { type: "encode", format: "png" },
+    ];
+
+    const expected = corrupt.runPipeline(bytes, pipeline);
+
+    for (let i = 0; i < 250; ++i) {
+      const result = corrupt.runPipeline(bytes, pipeline);
+
+      assert.deepEqual(result, expected);
+    }
+  });
+}
+
+// Error diffusion buffer lifecycle
+
+for (const algorithm of ["FloydSteinberg", "Atkinson"]) {
+  test(`${algorithm} supports repeated allocation and destruction`, () => {
+    const { wasm } = context.corrupt;
+
+    const width = 31;
+    const height = 17;
+
+    const pixels = Uint8Array.from(
+      { length: width * height * 4 },
+      (_, i) => i % 256,
+    );
+
+    let expected;
+
+    for (let i = 0; i < 250; ++i) {
+      const image = wasm.Image.create(width, height, pixels);
+
+      try {
+        wasm.dither(image, wasm.DitherAlgorithm[algorithm], 4, false, 4);
+
+        const result = image.data();
+
+        if (i === 0) {
+          expected = result.slice();
+        }
+
+        assert.deepEqual(result, expected);
+      } finally {
+        image.delete();
+      }
+    }
+  });
+
+  test(`${algorithm} handles changing image dimensions and color modes`, () => {
+    const { wasm } = context.corrupt;
+
+    const dimensions = [
+      [1, 1],
+      [1, 17],
+      [17, 1],
+      [2, 2],
+      [31, 17],
+      [128, 64],
+      [3, 7],
+    ];
+
+    const expected = new Map();
+
+    for (let iteration = 0; iteration < 5; ++iteration) {
+      for (const [width, height] of dimensions) {
+        for (const monochrome of [true, false]) {
+          const pixels = Uint8Array.from(
+            { length: width * height * 4 },
+            (_, i) => i % 256,
+          );
+
+          const image = wasm.Image.create(width, height, pixels);
+
+          try {
+            wasm.dither(
+              image,
+              wasm.DitherAlgorithm[algorithm],
+              4,
+              monochrome,
+              4,
+            );
+
+            const result = image.data();
+
+            assert.equal(image.width(), width);
+            assert.equal(image.height(), height);
+            assert.equal(result.length, pixels.length);
+
+            for (let i = 0; i < result.length; i += 4) {
+              assert.equal(result[i + 3], pixels[i + 3]);
+
+              for (let channel = 0; channel < 3; ++channel) {
+                assert.ok([0, 85, 170, 255].includes(result[i + channel]));
+              }
+
+              if (monochrome) {
+                assert.equal(result[i], result[i + 1]);
+                assert.equal(result[i], result[i + 2]);
+              }
+            }
+
+            const key = `${width}x${height}:${monochrome}`;
+
+            if (iteration === 0) {
+              expected.set(key, result.slice());
+            } else {
+              assert.deepEqual(result, expected.get(key));
+            }
+          } finally {
+            image.delete();
+          }
+        }
+      }
+    }
+  });
+
+  test(`${algorithm} retained output survives subsequent allocations`, () => {
+    const { wasm } = context.corrupt;
+
+    const image = createImage();
+
+    let retained;
+    let expected;
+
+    try {
+      wasm.dither(image, wasm.DitherAlgorithm[algorithm], 2, true, 4);
+
+      retained = image.data();
+      expected = retained.slice();
+    } finally {
+      image.delete();
+    }
+
+    const width = 256;
+    const height = 128;
+
+    const pixels = Uint8Array.from(
+      { length: width * height * 4 },
+      (_, i) => i % 256,
+    );
+
+    for (let i = 0; i < 50; ++i) {
+      const next = wasm.Image.create(width, height, pixels);
+
+      try {
+        wasm.dither(next, wasm.DitherAlgorithm[algorithm], 4, i % 2 === 0, 4);
+      } finally {
+        next.delete();
+      }
+    }
+
+    assert.deepEqual(retained, expected);
+  });
+}
+
+// Dithering failure recovery
+
+test("failed dithering pipelines preserve input bytes", () => {
+  const { corrupt, bytes } = context;
+
+  const input = bytes.slice();
+  const original = input.slice();
+
+  assert.throws(() =>
+    corrupt.runPipeline(input, [
+      { type: "decode" },
+      {
+        type: "dither",
+        algorithm: "floyd-steinberg",
+      },
+      {
+        type: "dither",
+        algorithm: "atkinson",
+        levels: 0,
+      },
+    ]),
+  );
+
+  assert.deepEqual(input, original);
+});
+
+test("dithering remains functional after repeated exceptions", () => {
+  const { corrupt, bytes } = context;
+
+  const pipeline = [
+    { type: "decode" },
+    {
+      type: "dither",
+      algorithm: "atkinson",
+      levels: 4,
+      monochrome: false,
+    },
+  ];
+
+  const expected = corrupt.runPipeline(bytes, pipeline);
+
+  for (let i = 0; i < 50; ++i) {
+    assert.throws(() =>
+      corrupt.runPipeline(bytes, [
+        ...pipeline,
+        {
+          type: "dither",
+          algorithm: "floyd-steinberg",
+          levels: 0,
+        },
+      ]),
+    );
+
+    const result = corrupt.runPipeline(bytes, pipeline);
+
+    assert.deepEqual(result, expected);
+  }
+});
+
+// Dithering instance isolation
+
+test("separate WASM instances produce equivalent dithering results", async () => {
+  const first = context.corrupt;
+  const second = await createCorrupt();
+
+  const { bytes } = context;
+
+  for (const algorithm of ["ordered", "floyd-steinberg", "atkinson"]) {
+    const pipeline = [
+      { type: "decode" },
+      {
+        type: "dither",
+        algorithm,
+        levels: 4,
+        monochrome: false,
+      },
+    ];
+
+    const firstResult = first.runPipeline(bytes, pipeline);
+    const secondResult = second.runPipeline(bytes, pipeline);
+
+    assert.deepEqual(firstResult, secondResult);
+
+    assert.notEqual(firstResult.data.buffer, secondResult.data.buffer);
+
+    firstResult.data.fill(58);
+
+    assert.notDeepEqual(firstResult.data, secondResult.data);
+  }
+});
+
+test("dithering in one WASM instance does not affect another", async () => {
+  const first = context.corrupt;
+  const second = await createCorrupt();
+
+  const pixels = createTestPixels();
+
+  const firstImage = first.wasm.Image.create(TEST_WIDTH, TEST_HEIGHT, pixels);
+
+  try {
+    const secondImage = second.wasm.Image.create(
+      TEST_WIDTH,
+      TEST_HEIGHT,
+      pixels,
+    );
+
+    try {
+      first.wasm.dither(
+        firstImage,
+        first.wasm.DitherAlgorithm.FloydSteinberg,
+        2,
+        true,
+        4,
+      );
+
+      assert.notDeepEqual(firstImage.data(), pixels);
+      assert.deepEqual(secondImage.data(), pixels);
+
+      const retained = firstImage.data();
+
+      second.wasm.dither(
+        secondImage,
+        second.wasm.DitherAlgorithm.Atkinson,
+        4,
+        false,
+        4,
+      );
+
+      assert.deepEqual(firstImage.data(), retained);
+    } finally {
+      secondImage.delete();
+    }
+  } finally {
+    firstImage.delete();
+  }
+});

@@ -13,13 +13,16 @@ add_library(corrupt_core STATIC
   src/stb.cc
   src/image.cc
   src/encoded_image.cc
-  src/effects.cc
-  src/encoded_effects.cc
+  src/effects/decoded/basic.cc
+  src/effects/decoded/scanlines.cc
+  src/effects/decoded/pixel_sort.cc
+  src/effects/decoded/dither.cc
+  src/effects/encoded/encoded_effects.cc
   src/pipeline.cc
   src/encoded_pipeline.cc
   src/unified_pipeline.cc
   src/jpeg.cc
-  src/jpeg_effects.cc
+  src/effects/jpeg/jpeg_effects.cc
 )
 
 target_compile_features(corrupt_core PUBLIC cxx_std_20)
@@ -106,7 +109,9 @@ else()
       tests/image_test.cc
       tests/encoded_image_test.cc
       tests/encoding_test.cc
+      tests/effects_common_test.cc
       tests/effects_test.cc
+      tests/dither_test.cc
       tests/encoded_effects_test.cc
       tests/pipeline_test.cc
       tests/encoded_pipeline_test.cc
