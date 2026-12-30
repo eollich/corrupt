@@ -34,8 +34,15 @@ struct PixelSortEffect {
   ScanlineDirection direction;
 };
 
+struct DitherEffect {
+  DitherAlgorithm algorithm = DitherAlgorithm::Ordered;
+  int levels = 2;
+  bool monochrome = true;
+  int matrix_size = 4;
+};
+
 using Effect = std::variant<InvertEffect, FlipBitsEffect, ShiftRBEffect,
-                            ScanlineEffect, PixelSortEffect>;
+                            ScanlineEffect, PixelSortEffect, DitherEffect>;
 
 using Pipeline = std::vector<Effect>;
 
