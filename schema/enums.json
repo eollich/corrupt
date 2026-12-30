@@ -1,0 +1,16 @@
+{
+  "ScanlineDirection": {
+    "values": {
+      "horizontal": "Horizontal",
+      "vertical": "Vertical",
+      "both": "Both"
+    }
+  },
+  "DitherAlgorithm": {
+    "values": {
+      "ordered": "Ordered",
+      "floyd-steinberg": "FloydSteinberg",
+      "atkinson": "Atkinson"
+    }
+  }
+}

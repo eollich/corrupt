@@ -1,0 +1,27 @@
+{
+  "name": "replace-jpeg-bytes",
+  "description": "Randomly replace JPEG entropy-coded bytes while preserving structural markers.",
+  "representation": "encoded",
+  "category": "jpeg",
+  "config": "ReplaceJpegBytesEffect",
+  "function": "replace_jpeg_bytes",
+  "binding": "replaceJpegBytes",
+  "parameters": [
+    {
+      "name": "probability",
+      "type": "number",
+      "description": "Probability of replacing each eligible byte.",
+      "default": 0.001,
+      "minimum": 0,
+      "maximum": 1
+    },
+    {
+      "name": "seed",
+      "type": "uint32",
+      "description": "Random number generator seed.",
+      "default": {
+        "constant": "DEFAULT_SEED"
+      }
+    }
+  ]
+}

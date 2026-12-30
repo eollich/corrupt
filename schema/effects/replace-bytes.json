@@ -1,0 +1,35 @@
+{
+  "name": "replace-bytes",
+  "description": "Randomly replace bytes in encoded image data.",
+  "representation": "encoded",
+  "category": "raw",
+  "config": "ReplaceBytesEffect",
+  "function": "replace_bytes",
+  "binding": "replaceBytes",
+  "parameters": [
+    {
+      "name": "probability",
+      "type": "number",
+      "description": "Probability of replacing each byte.",
+      "default": 0.001,
+      "minimum": 0,
+      "maximum": 1
+    },
+    {
+      "name": "seed",
+      "type": "uint32",
+      "description": "Random number generator seed.",
+      "default": {
+        "constant": "DEFAULT_SEED"
+      }
+    },
+    {
+      "name": "range",
+      "type": "byte-range",
+      "description": "Optional half-open byte range.",
+      "optional": true,
+      "nativeDefault": true,
+      "functionDefault": true
+    }
+  ]
+}

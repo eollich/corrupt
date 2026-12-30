@@ -1,0 +1,27 @@
+{
+  "name": "flip-jpeg-bits",
+  "description": "Randomly flip bits in JPEG entropy-coded data while preserving structural markers.",
+  "representation": "encoded",
+  "category": "jpeg",
+  "config": "FlipJpegBitsEffect",
+  "function": "flip_jpeg_bits",
+  "binding": "flipJpegBits",
+  "parameters": [
+    {
+      "name": "probability",
+      "type": "number",
+      "description": "Probability of flipping each eligible bit.",
+      "default": 0.0001,
+      "minimum": 0,
+      "maximum": 1
+    },
+    {
+      "name": "seed",
+      "type": "uint32",
+      "description": "Random number generator seed.",
+      "default": {
+        "constant": "DEFAULT_SEED"
+      }
+    }
+  ]
+}

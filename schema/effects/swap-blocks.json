@@ -1,0 +1,39 @@
+{
+  "name": "swap-blocks",
+  "description": "Randomly swap non-overlapping encoded byte blocks.",
+  "representation": "encoded",
+  "category": "raw",
+  "config": "SwapBlocksEffect",
+  "function": "swap_blocks",
+  "binding": "swapBlocks",
+  "parameters": [
+    {
+      "name": "block_size",
+      "type": "size",
+      "description": "Block size in bytes.",
+      "default": 16
+    },
+    {
+      "name": "count",
+      "type": "size",
+      "description": "Number of block swap operations.",
+      "default": 1
+    },
+    {
+      "name": "seed",
+      "type": "uint32",
+      "description": "Random number generator seed.",
+      "default": {
+        "constant": "DEFAULT_SEED"
+      }
+    },
+    {
+      "name": "range",
+      "type": "byte-range",
+      "description": "Optional half-open byte range.",
+      "optional": true,
+      "nativeDefault": true,
+      "functionDefault": true
+    }
+  ]
+}

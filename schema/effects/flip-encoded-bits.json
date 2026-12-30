@@ -1,0 +1,35 @@
+{
+  "name": "flip-encoded-bits",
+  "description": "Randomly flip bits in encoded image data.",
+  "representation": "encoded",
+  "category": "raw",
+  "config": "FlipEncodedBitsEffect",
+  "function": "flip_encoded_bits",
+  "binding": "flipEncodedBits",
+  "parameters": [
+    {
+      "name": "probability",
+      "type": "number",
+      "description": "Probability of flipping each bit.",
+      "default": 0.0001,
+      "minimum": 0,
+      "maximum": 1
+    },
+    {
+      "name": "seed",
+      "type": "uint32",
+      "description": "Random number generator seed.",
+      "default": {
+        "constant": "DEFAULT_SEED"
+      }
+    },
+    {
+      "name": "range",
+      "type": "byte-range",
+      "description": "Optional half-open byte range.",
+      "optional": true,
+      "nativeDefault": true,
+      "functionDefault": true
+    }
+  ]
+}

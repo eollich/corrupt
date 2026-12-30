@@ -1,0 +1,10 @@
+{
+  "name": "invert",
+  "description": "Invert RGB channel intensities.",
+  "representation": "decoded",
+  "category": "decoded",
+  "config": "InvertEffect",
+  "function": "invert",
+  "binding": "invert",
+  "parameters": []
+}

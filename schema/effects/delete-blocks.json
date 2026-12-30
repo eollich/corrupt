@@ -1,0 +1,39 @@
+{
+  "name": "delete-blocks",
+  "description": "Randomly delete blocks of encoded image data.",
+  "representation": "encoded",
+  "category": "raw",
+  "config": "DeleteBlocksEffect",
+  "function": "delete_blocks",
+  "binding": "deleteBlocks",
+  "parameters": [
+    {
+      "name": "block_size",
+      "type": "size",
+      "description": "Block size in bytes.",
+      "default": 16
+    },
+    {
+      "name": "count",
+      "type": "size",
+      "description": "Number of block deletion operations.",
+      "default": 1
+    },
+    {
+      "name": "seed",
+      "type": "uint32",
+      "description": "Random number generator seed.",
+      "default": {
+        "constant": "DEFAULT_SEED"
+      }
+    },
+    {
+      "name": "range",
+      "type": "byte-range",
+      "description": "Optional half-open byte range.",
+      "optional": true,
+      "nativeDefault": true,
+      "functionDefault": true
+    }
+  ]
+}

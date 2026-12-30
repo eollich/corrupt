@@ -1,0 +1,47 @@
+{
+  "name": "pixel-sort",
+  "description": "Sort contiguous pixel segments by luminance.",
+  "representation": "decoded",
+  "category": "decoded",
+  "config": "PixelSortEffect",
+  "function": "sort_pixels",
+  "binding": "sortPixels",
+  "parameters": [
+    {
+      "name": "min_luma",
+      "type": "number",
+      "description": "Minimum qualifying pixel luminance.",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 255
+    },
+    {
+      "name": "max_luma",
+      "type": "number",
+      "description": "Maximum qualifying pixel luminance.",
+      "default": 255,
+      "minimum": 0,
+      "maximum": 255
+    },
+    {
+      "name": "ascending",
+      "type": "boolean",
+      "description": "Sort pixels in ascending luminance order.",
+      "default": true,
+      "cli": {
+        "name": "order",
+        "values": {
+          "ascending": true,
+          "descending": false
+        }
+      }
+    },
+    {
+      "name": "direction",
+      "type": "enum",
+      "enum": "ScanlineDirection",
+      "description": "Direction of pixel sorting.",
+      "default": "horizontal"
+    }
+  ]
+}

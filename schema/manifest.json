@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "effects": [
+    "invert",
+    "flip-bits",
+    "shift-rb",
+    "scanlines",
+    "pixel-sort",
+    "dither",
+    "flip-encoded-bits",
+    "replace-bytes",
+    "swap-blocks",
+    "duplicate-blocks",
+    "delete-blocks",
+    "flip-jpeg-bits",
+    "replace-jpeg-bytes"
+  ]
+}

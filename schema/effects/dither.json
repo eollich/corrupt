@@ -1,0 +1,51 @@
+{
+  "name": "dither",
+  "description": "Reduce color precision using spatial dithering.",
+  "representation": "decoded",
+  "category": "decoded",
+  "config": "DitherEffect",
+  "function": "dither",
+  "binding": "dither",
+  "parameters": [
+    {
+      "name": "algorithm",
+      "type": "enum",
+      "enum": "DitherAlgorithm",
+      "description": "Dithering algorithm.",
+      "default": "ordered",
+      "nativeDefault": true
+    },
+    {
+      "name": "levels",
+      "type": "integer",
+      "description": "Number of quantization levels per channel.",
+      "default": 2,
+      "minimum": 2,
+      "maximum": 256,
+      "nativeDefault": true
+    },
+    {
+      "name": "monochrome",
+      "type": "boolean",
+      "description": "Quantize luminance instead of independent RGB channels.",
+      "default": true,
+      "nativeDefault": true
+    },
+    {
+      "name": "matrix_size",
+      "type": "integer",
+      "description": "Bayer threshold matrix size. Ignored by error diffusion algorithms.",
+      "default": 4,
+      "nativeDefault": true,
+      "functionDefault": true,
+      "constraints": [
+        {
+          "when": {
+            "algorithm": "ordered"
+          },
+          "allowedValues": [2, 4, 8]
+        }
+      ]
+    }
+  ]
+}

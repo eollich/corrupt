@@ -1,0 +1,48 @@
+{
+  "name": "scanlines",
+  "description": "Randomly displace horizontal or vertical pixel bands.",
+  "representation": "decoded",
+  "category": "decoded",
+  "config": "ScanlineEffect",
+  "function": "shift_scanlines",
+  "binding": "shiftScanlines",
+  "parameters": [
+    {
+      "name": "probability",
+      "type": "number",
+      "description": "Probability of displacing a scanline band.",
+      "default": 0.25,
+      "minimum": 0,
+      "maximum": 1
+    },
+    {
+      "name": "max_offset",
+      "type": "integer",
+      "description": "Maximum displacement in pixels.",
+      "default": 100,
+      "minimum": 0
+    },
+    {
+      "name": "thickness",
+      "type": "integer",
+      "description": "Scanline band thickness in pixels.",
+      "default": 10,
+      "minimum": 1
+    },
+    {
+      "name": "seed",
+      "type": "uint32",
+      "description": "Random number generator seed.",
+      "default": {
+        "constant": "DEFAULT_SEED"
+      }
+    },
+    {
+      "name": "direction",
+      "type": "enum",
+      "enum": "ScanlineDirection",
+      "description": "Direction of scanline displacement.",
+      "default": "horizontal"
+    }
+  ]
+}

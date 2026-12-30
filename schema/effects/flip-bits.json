@@ -1,0 +1,27 @@
+{
+  "name": "flip-bits",
+  "description": "Randomly flip bits in decoded RGB channels.",
+  "representation": "decoded",
+  "category": "decoded",
+  "config": "FlipBitsEffect",
+  "function": "flip_bits",
+  "binding": "flipBits",
+  "parameters": [
+    {
+      "name": "probability",
+      "type": "number",
+      "description": "Probability of flipping each bit.",
+      "default": 0.02,
+      "minimum": 0,
+      "maximum": 1
+    },
+    {
+      "name": "seed",
+      "type": "uint32",
+      "description": "Random number generator seed.",
+      "default": {
+        "constant": "DEFAULT_SEED"
+      }
+    }
+  ]
+}
