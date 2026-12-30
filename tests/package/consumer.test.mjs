@@ -135,3 +135,229 @@ test("creates independent installed module instances", async () => {
   verifyInstance(first);
   verifyInstance(second);
 });
+
+// Dithering package integration
+
+test("exports public dithering defaults", () => {
+  assert.deepEqual(EFFECT_DEFAULTS.dither, {
+    algorithm: "ordered",
+    levels: 2,
+    monochrome: true,
+    matrixSize: 4,
+  });
+});
+
+test("exports dithering normalization", () => {
+  assert.deepEqual(normalizeStep({ type: "dither" }), {
+    type: "dither",
+    algorithm: "ordered",
+    levels: 2,
+    monochrome: true,
+    matrixSize: 4,
+  });
+
+  assert.deepEqual(
+    normalizePipeline([
+      { type: "decode" },
+      {
+        type: "dither",
+        algorithm: "atkinson",
+        monochrome: false,
+      },
+    ]),
+    [
+      { type: "decode" },
+      {
+        type: "dither",
+        algorithm: "atkinson",
+        levels: 2,
+        monochrome: false,
+        matrixSize: 4,
+      },
+    ],
+  );
+});
+
+test("exposes direct dithering bindings from the installed package", async () => {
+  const corrupt = await createCorrupt();
+  const { wasm } = corrupt;
+
+  assert.equal(typeof wasm.dither, "function");
+
+  const { Ordered, FloydSteinberg, Atkinson } = wasm.DitherAlgorithm;
+
+  assert.equal(typeof Ordered.value, "number");
+  assert.equal(typeof FloydSteinberg.value, "number");
+  assert.equal(typeof Atkinson.value, "number");
+
+  assert.equal(
+    new Set([Ordered.value, FloydSteinberg.value, Atkinson.value]).size,
+    3,
+  );
+
+  const image = wasm.Image.create(
+    2,
+    1,
+    new Uint8Array([100, 100, 100, 58, 100, 100, 100, 123]),
+  );
+
+  try {
+    wasm.dither(image, FloydSteinberg, 2, true, 4);
+
+    assert.deepEqual(
+      image.data(),
+      new Uint8Array([0, 0, 0, 58, 255, 255, 255, 123]),
+    );
+  } finally {
+    image.delete();
+  }
+});
+
+for (const [algorithm, enumName] of [
+  ["ordered", "Ordered"],
+  ["floyd-steinberg", "FloydSteinberg"],
+  ["atkinson", "Atkinson"],
+]) {
+  test(`executes ${algorithm} dithering from the installed package`, async () => {
+    const corrupt = await createCorrupt();
+    const { wasm } = corrupt;
+
+    const pixels = new Uint8Array([
+      128, 128, 128, 255, 128, 128, 128, 128, 128, 128, 128, 58, 128, 128, 128,
+      0,
+    ]);
+
+    const image = wasm.Image.create(2, 2, pixels);
+
+    try {
+      const encoded = image.encodePng();
+
+      try {
+        const bytes = encoded.data();
+
+        const result = corrupt.runPipeline(bytes, [
+          { type: "decode" },
+          {
+            type: "dither",
+            algorithm,
+            levels: 2,
+            monochrome: true,
+            matrixSize: 2,
+          },
+        ]);
+
+        assert.equal(result.type, "decoded");
+        assert.equal(result.width, 2);
+        assert.equal(result.height, 2);
+
+        wasm.dither(image, wasm.DitherAlgorithm[enumName], 2, true, 2);
+
+        assert.deepEqual(result.data, image.data());
+
+        for (let i = 0; i < result.data.length; i += 4) {
+          assert.ok([0, 255].includes(result.data[i]));
+          assert.equal(result.data[i], result.data[i + 1]);
+          assert.equal(result.data[i], result.data[i + 2]);
+          assert.equal(result.data[i + 3], pixels[i + 3]);
+        }
+      } finally {
+        encoded.delete();
+      }
+    } finally {
+      image.delete();
+    }
+  });
+}
+
+test("supports dithered PNG round trips from the installed package", async () => {
+  const corrupt = await createCorrupt();
+
+  const image = corrupt.wasm.Image.create(
+    2,
+    2,
+    new Uint8Array([
+      255, 0, 0, 255, 0, 255, 0, 128, 0, 0, 255, 58, 128, 128, 128, 0,
+    ]),
+  );
+
+  try {
+    const encoded = image.encodePng();
+
+    try {
+      const bytes = encoded.data();
+
+      const pipeline = [
+        { type: "decode" },
+        {
+          type: "dither",
+          algorithm: "atkinson",
+          levels: 4,
+          monochrome: false,
+        },
+      ];
+
+      const expected = corrupt.runPipeline(bytes, pipeline);
+
+      const result = corrupt.runPipeline(bytes, [
+        ...pipeline,
+        { type: "encode", format: "png" },
+      ]);
+
+      assert.equal(result.type, "encoded");
+
+      assert.deepEqual(
+        result.data.slice(0, 8),
+        new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]),
+      );
+
+      const decoded = corrupt.runPipeline(result.data, [{ type: "decode" }]);
+
+      assert.deepEqual(decoded, expected);
+    } finally {
+      encoded.delete();
+    }
+  } finally {
+    image.delete();
+  }
+});
+
+test("rejects invalid dithering configurations from the installed package", async () => {
+  const corrupt = await createCorrupt();
+
+  const image = corrupt.wasm.Image.create(
+    1,
+    1,
+    new Uint8Array([128, 128, 128, 255]),
+  );
+
+  try {
+    const encoded = image.encodePng();
+
+    try {
+      const bytes = encoded.data();
+
+      for (const step of [
+        { type: "dither", algorithm: "unknown" },
+        { type: "dither", levels: 0 },
+        { type: "dither", levels: 2.5 },
+        { type: "dither", matrixSize: 3 },
+        { type: "dither", monochrome: "false" },
+      ]) {
+        assert.throws(() =>
+          corrupt.runPipeline(bytes, [{ type: "decode" }, step]),
+        );
+      }
+
+      const result = corrupt.runPipeline(bytes, [
+        { type: "decode" },
+        { type: "dither" },
+      ]);
+
+      assert.equal(result.type, "decoded");
+    } finally {
+      encoded.delete();
+    }
+  } finally {
+    image.delete();
+  }
+});
