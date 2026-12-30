@@ -24,6 +24,12 @@ export const EFFECT_DEFAULTS = {
     ascending: true,
     direction: "horizontal",
   },
+  dither: {
+    algorithm: "ordered",
+    levels: 2,
+    monochrome: true,
+    matrixSize: 4,
+  },
   "flip-encoded-bits": {
     probability: 0.0001,
     seed: DEFAULT_SEED,
@@ -110,6 +116,15 @@ export function normalizeStep(step: PipelineStep): WasmPipelineStep {
         maxLuma: step.maxLuma ?? EFFECT_DEFAULTS["pixel-sort"].maxLuma,
         ascending: step.ascending ?? EFFECT_DEFAULTS["pixel-sort"].ascending,
         direction: step.direction ?? EFFECT_DEFAULTS["pixel-sort"].direction,
+      };
+
+    case "dither":
+      return {
+        type: step.type,
+        algorithm: step.algorithm ?? EFFECT_DEFAULTS.dither.algorithm,
+        levels: step.levels ?? EFFECT_DEFAULTS.dither.levels,
+        monochrome: step.monochrome ?? EFFECT_DEFAULTS.dither.monochrome,
+        matrixSize: step.matrixSize ?? EFFECT_DEFAULTS.dither.matrixSize,
       };
 
     case "flip-encoded-bits":
