@@ -119,6 +119,7 @@ else()
       tests/jpeg_test.cc
       tests/jpeg_effects_test.cc
       tests/cli_test.cc
+      tests/cli_integration.cc
       tests/native_api.cc
       src/cli.cc
     )

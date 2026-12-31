@@ -58,6 +58,7 @@ template <typename T> T parse_number(std::string_view value) {
       throw std::invalid_argument("Invalid numeric value: " +
                                   std::string(value));
     }
+
     return result;
   }
 }
@@ -99,53 +100,15 @@ void validate_options(std::string_view name, const Arguments &args) {
   }
 }
 
-ScanlineDirection parse_direction(std::string_view value) {
-  if (value == "horizontal") {
-    return ScanlineDirection::Horizontal;
-  }
-  if (value == "vertical") {
-    return ScanlineDirection::Vertical;
-  }
-  if (value == "both") {
-    return ScanlineDirection::Both;
-  }
-
-  throw std::invalid_argument("Invalid direction " + std::string(value));
-}
-
-bool parse_order(std::string_view value) {
-  if (value == "ascending") {
-    return true;
-  }
-
-  if (value == "descending") {
-    return false;
-  }
-
-  throw std::invalid_argument("Invalid sort order: " + std::string(value));
-}
-
-DitherAlgorithm parse_dither_algorithm(std::string_view value) {
-  if (value == "ordered") {
-    return DitherAlgorithm::Ordered;
-  }
-  if (value == "floyd-steinberg") {
-    return DitherAlgorithm::FloydSteinberg;
-  }
-  if (value == "atkinson") {
-    return DitherAlgorithm::Atkinson;
-  }
-  throw std::invalid_argument("Invalid dithering algorithm: " +
-                              std::string(value));
-}
-
 bool parse_bool(std::string_view value) {
   if (value == "true") {
     return true;
   }
+
   if (value == "false") {
     return false;
   }
+
   throw std::invalid_argument("Invalid boolean value: " + std::string(value));
 }
 
@@ -190,110 +153,25 @@ Encoding parse_encoding(Arguments &args) {
     throw std::invalid_argument("Unknown encoding format: " +
                                 std::string(format));
   }
+
   validate_options("encode", args);
 
   return encoding;
 }
 
+#include "generated/cli_classification.inc"
+#include "generated/cli_value_parsers.inc"
+
 Effect parse_effect(std::string_view name, Arguments &args) {
-  Effect effect;
+#include "generated/cli_decoded_effects.inc"
 
-  if (name == "invert") {
-    effect = InvertEffect{};
-  } else if (name == "flip-bits") {
-    effect = FlipBitsEffect{
-        .probability = get_number(args, "--probability", 0.02),
-        .seed = get_number<std::uint32_t>(args, "--seed", 58),
-
-    };
-  } else if (name == "shift-rb") {
-    effect = ShiftRBEffect{.offset = get_number(args, "--offset", 20)};
-  } else if (name == "scanlines") {
-    effect = ScanlineEffect{
-        .probability = get_number(args, "--probability", 0.25),
-        .max_offset = get_number(args, "--max-offset", 100),
-        .thickness = get_number(args, "--thickness", 10),
-        .seed = get_number<std::uint32_t>(args, "--seed", 58),
-        .direction =
-            parse_direction(get_string(args, "--direction", "horizontal")),
-    };
-  } else if (name == "pixel-sort") {
-    effect = PixelSortEffect{
-        .min_luma = get_number(args, "--min-luma", 0.0),
-        .max_luma = get_number(args, "--max-luma", 255.0),
-        .ascending = parse_order(get_string(args, "--order", "ascending")),
-        .direction =
-            parse_direction(get_string(args, "--direction", "horizontal"))};
-  } else if (name == "dither") {
-    effect = DitherEffect{
-        .algorithm =
-            parse_dither_algorithm(get_string(args, "--algorithm", "ordered")),
-        .levels = get_number(args, "--levels", 2),
-        .monochrome = parse_bool(get_string(args, "--monochrome", "true")),
-        .matrix_size = get_number(args, "--matrix-size", 4),
-    };
-  } else {
-    throw std::invalid_argument("Unknown effect: " + std::string(name));
-  }
-
-  validate_options(name, args);
-
-  return effect;
+  throw std::invalid_argument("Unknown effect: " + std::string(name));
 }
 
 EncodedEffect parse_encoded_effect(std::string_view name, Arguments &args) {
-  EncodedEffect effect;
+#include "generated/cli_encoded_effects.inc"
 
-  if (name == "flip-encoded-bits") {
-    effect = FlipEncodedBitsEffect{
-        .probability = get_number(args, "--probability", 0.0001),
-        .seed = get_number<std::uint32_t>(args, "--seed", 58),
-        .range = parse_range(args),
-    };
-  } else if (name == "replace-bytes") {
-    effect = ReplaceBytesEffect{
-        .probability = get_number(args, "--probability", 0.001),
-        .seed = get_number<std::uint32_t>(args, "--seed", 58),
-        .range = parse_range(args),
-    };
-  } else if (name == "swap-blocks") {
-    effect = SwapBlocksEffect{
-        .block_size = get_number<std::size_t>(args, "--block-size", 16),
-        .count = get_number<std::size_t>(args, "--count", 1),
-        .seed = get_number<std::uint32_t>(args, "--seed", 58),
-        .range = parse_range(args),
-    };
-  } else if (name == "duplicate-blocks") {
-    effect = DuplicateBlocksEffect{
-        .block_size = get_number<std::size_t>(args, "--block-size", 16),
-        .count = get_number<std::size_t>(args, "--count", 1),
-        .seed = get_number<std::uint32_t>(args, "--seed", 58),
-        .range = parse_range(args),
-    };
-  } else if (name == "delete-blocks") {
-    effect = DeleteBlocksEffect{
-        .block_size = get_number<std::size_t>(args, "--block-size", 16),
-        .count = get_number<std::size_t>(args, "--count", 1),
-        .seed = get_number<std::uint32_t>(args, "--seed", 58),
-        .range = parse_range(args),
-    };
-  } else if (name == "flip-jpeg-bits") {
-    effect = FlipJpegBitsEffect{
-        .probability = get_number(args, "--probability", 0.0001),
-        .seed = get_number<std::uint32_t>(args, "--seed", 58),
-    };
-  } else if (name == "replace-jpeg-bytes") {
-    effect = ReplaceJpegBytesEffect{
-        .probability = get_number(args, "--probability", 0.001),
-        .seed = get_number<std::uint32_t>(args, "--seed", 58),
-    };
-  } else {
-    throw std::invalid_argument("Unknown encoded effect: " + std::string(name));
-  }
-
-  validate_options(name, args);
-
-  return effect;
+  throw std::invalid_argument("Unknown encoded effect: " + std::string(name));
 }
 
 PipelineStep parse_step(std::string_view name, Arguments args) {
@@ -309,12 +187,10 @@ PipelineStep parse_step(std::string_view name, Arguments args) {
     };
   }
 
-  if (name == "flip-encoded-bits" || name == "replace-bytes" ||
-      name == "swap-blocks" || name == "duplicate-blocks" ||
-      name == "delete-blocks" || name == "flip-jpeg-bits" ||
-      name == "replace-jpeg-bytes") {
+  if (is_encoded_effect(name)) {
     return parse_encoded_effect(name, args);
   }
+
   return parse_effect(name, args);
 }
 
@@ -346,6 +222,7 @@ CliOptions parse_cli(int argc, char **argv) {
         throw std::invalid_argument("Expected option, received: " +
                                     std::string(key));
       }
+
       ++i;
 
       if (i >= argc || std::string_view(argv[i]).starts_with("--")) {
@@ -369,6 +246,7 @@ CliOptions parse_cli(int argc, char **argv) {
       }
     }
   }
+
   return options;
 }
 
@@ -379,72 +257,12 @@ Usage:
   corrupt <input> <output> <step> [options]
   corrupt <input> <output> <step> [options] --then <step> [options]
 
-Decoded effects:
-  invert
+)";
 
-  flip-bits
-    --probability <number>   Default: 0.02
-    --seed <integer>         Default: 58
+#include "generated/cli_usage.inc"
 
-  shift-rb
-    --offset <integer>       Default: 20
-
-  scanlines
-    --probability <number>   Default: 0.25
-    --max-offset <integer>   Default: 100
-    --thickness <integer>    Default: 10
-    --seed <integer>         Default: 58
-    --direction <direction>  Default: horizontal
-
-  pixel-sort
-    --min-luma <number>      Default: 0
-    --max-luma <number>      Default: 255
-    --order <order>          Default: ascending
-    --direction <direction>  Default: horizontal
-
-  dither
-    --algorithm <algorithm>  Default: ordered
-    --levels <integer>       Default: 2 (2-256)
-    --monochrome <boolean>   Default: true
-    --matrix-size <integer>  Default: 4 (ordered only)
-
-Raw encoded effects:
-  flip-encoded-bits
-    --probability <number>   Default: 0.0001
-
-  replace-bytes
-    --probability <number>   Default: 0.001
-
-  swap-blocks
-    --block-size <integer>   Default: 16
-    --count <integer>        Default: 1
-
-  duplicate-blocks
-    --block-size <integer>   Default: 16
-    --count <integer>        Default: 1
-
-  delete-blocks
-    --block-size <integer>   Default: 16
-    --count <integer>        Default: 1
-
-Shared raw encoded effect options:
-    --seed <integer>         Default: 58
-    --begin <integer>        Inclusive byte range start
-    --end <integer>          Exclusive byte range end
-
-  Both --begin and --end must be supplied together.
-  If omitted, the entire encoded buffer is used.
-
-JPEG-aware effects:
-
-  flip-jpeg-bits
-    --probability <double>  Bit flip probability (default: 0.0001)
-    --seed <uint32>         Random seed (default: 58)
-
-  replace-jpeg-bytes
-    --probability <double>  Byte replacement probability (default: 0.001)
-    --seed <uint32>         Random seed (default: 58)
-
+  std::cout << R"(
+JPEG-aware effect behavior:
   JPEG-aware effects require encoded JPEG input.
   Only eligible entropy-coded scan bytes are modified.
   JPEG headers, markers, and byte stuffing are preserved.
@@ -460,21 +278,6 @@ Representation transitions:
 
 Encoding formats:
   png, jpeg
-
-Directions:
-  horizontal, vertical, both
-
-Sort orders:
-  ascending, descending
-
-Dithering algorithms:
-  ordered, floyd-steinberg, atkinson
-
-Dithering matrix sizes:
-  2, 4, 8 (ordered only)
-
-Boolean values:
-  true, false
 
 Pipeline behavior:
   The first step determines the initial image representation.

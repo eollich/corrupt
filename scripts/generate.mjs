@@ -9,6 +9,7 @@ import {
 } from "./codegen/files.mjs";
 
 import { generateCpp } from "./codegen/cpp.mjs";
+import { generateCli } from "./codegen/cli.mjs";
 
 const ROOT_DIRECTORY = fileURLToPath(new URL("../", import.meta.url));
 
@@ -34,7 +35,7 @@ function parseArguments(args) {
 }
 
 function generateFiles(schema) {
-  return collectGeneratedFiles(generateCpp(schema));
+  return collectGeneratedFiles(generateCpp(schema), generateCli(schema));
 }
 
 function printResult(result, check) {

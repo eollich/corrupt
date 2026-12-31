@@ -1,39 +1,6 @@
 import { cppType } from "./types.mjs";
-import { resolveDefault } from "./validation.mjs";
 import { generatedSource } from "./files.mjs";
-
-function cppDefault(parameter, schema) {
-  if (parameter.type === "byte-range") {
-    return "std::nullopt";
-  }
-
-  const value = resolveDefault(parameter, schema.constants);
-
-  switch (parameter.type) {
-    case "enum": {
-      const member = schema.enums[parameter.enum].values[value];
-
-      return `${parameter.enum}::${member}`;
-    }
-
-    case "boolean":
-      return value ? "true" : "false";
-
-    case "number":
-      return Number.isInteger(value) ? `${value}.0` : String(value);
-
-    case "integer":
-    case "uint32":
-    case "size":
-      return String(value);
-
-    case "string":
-      return JSON.stringify(value);
-
-    default:
-      throw new Error(`Unsupported C++ default type: ${parameter.type}`);
-  }
-}
+import { cppDefault } from "./cpp-values.mjs";
 
 function generateEnum(name, definition) {
   const members = Object.values(definition.values)
