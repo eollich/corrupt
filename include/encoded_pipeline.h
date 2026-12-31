@@ -6,58 +6,14 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <variant>
 #include <vector>
 
 namespace corrupt {
 
-struct FlipEncodedBitsEffect {
-  double probability;
-  std::uint32_t seed;
-  std::optional<ByteRange> range = std::nullopt;
-};
-
-struct ReplaceBytesEffect {
-  double probability;
-  std::uint32_t seed;
-  std::optional<ByteRange> range = std::nullopt;
-};
-
-struct SwapBlocksEffect {
-  std::size_t block_size;
-  std::size_t count;
-  std::uint32_t seed;
-  std::optional<ByteRange> range = std::nullopt;
-};
-
-struct DuplicateBlocksEffect {
-  std::size_t block_size;
-  std::size_t count;
-  std::uint32_t seed;
-  std::optional<ByteRange> range = std::nullopt;
-};
-
-struct DeleteBlocksEffect {
-  std::size_t block_size;
-  std::size_t count;
-  std::uint32_t seed;
-  std::optional<ByteRange> range = std::nullopt;
-};
-
-struct FlipJpegBitsEffect {
-  double probability;
-  std::uint32_t seed;
-};
-
-struct ReplaceJpegBytesEffect {
-  double probability;
-  std::uint32_t seed;
-};
-
-using EncodedEffect =
-    std::variant<FlipEncodedBitsEffect, ReplaceBytesEffect, SwapBlocksEffect,
-                 DuplicateBlocksEffect, DeleteBlocksEffect, FlipJpegBitsEffect,
-                 ReplaceJpegBytesEffect>;
+#include "generated/encoded_configs.inc"
+#include "generated/encoded_variant.inc"
 
 using EncodedPipeline = std::vector<EncodedEffect>;
 

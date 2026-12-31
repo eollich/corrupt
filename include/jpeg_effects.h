@@ -3,13 +3,10 @@
 #include "encoded_image.h"
 
 #include <cstdint>
+#include <string>
 
 namespace corrupt {
 
-void flip_jpeg_bits(EncodedImage &image, double probability,
-                    std::uint32_t seed);
-
-void replace_jpeg_bytes(EncodedImage &image, double probability,
-                        std::uint32_t seed);
+#include "generated/jpeg_functions.inc"
 
 } // namespace corrupt

@@ -185,3 +185,55 @@ test("generator recovers after correcting an invalid schema", (t) => {
 
   assert.match(recovered.stdout, /Generation complete:/);
 });
+
+test("check mode rejects missing generated files", (t) => {
+  const directory = createTemporaryRepository(t);
+
+  const result = runGenerator(directory, ["--check"]);
+
+  assert.equal(result.status, 1);
+
+  assert.match(result.stderr, /Missing: include\/generated\/effect_enums\.h/);
+
+  assert.match(result.stderr, /Generated files are out of date/);
+});
+
+test("check mode rejects stale generated files", (t) => {
+  const directory = createTemporaryRepository(t);
+
+  assertSuccess(runGenerator(directory));
+
+  const path = join(directory, "include", "generated", "effect_enums.h");
+
+  writeFileSync(path, "// Modified manually\n");
+
+  const result = runGenerator(directory, ["--check"]);
+
+  assert.equal(result.status, 1);
+
+  assert.match(result.stderr, /Stale: include\/generated\/effect_enums\.h/);
+
+  assert.equal(readFileSync(path, "utf8"), "// Modified manually\n");
+});
+
+test("generation restores stale generated files", (t) => {
+  const directory = createTemporaryRepository(t);
+
+  assertSuccess(runGenerator(directory));
+
+  const path = join(directory, "include", "generated", "effect_enums.h");
+
+  const original = readFileSync(path, "utf8");
+
+  writeFileSync(path, "// Modified manually\n");
+
+  const result = runGenerator(directory);
+
+  assertSuccess(result);
+
+  assert.match(result.stdout, /Updated: include\/generated\/effect_enums\.h/);
+
+  assert.equal(readFileSync(path, "utf8"), original);
+
+  assertSuccess(runGenerator(directory, ["--check"]));
+});

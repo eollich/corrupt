@@ -8,6 +8,8 @@ import {
   hasGeneratedFileChanges,
 } from "./codegen/files.mjs";
 
+import { generateCpp } from "./codegen/cpp.mjs";
+
 const ROOT_DIRECTORY = fileURLToPath(new URL("../", import.meta.url));
 
 function parseArguments(args) {
@@ -32,12 +34,7 @@ function parseArguments(args) {
 }
 
 function generateFiles(schema) {
-  return collectGeneratedFiles();
-  // Native C++ generation
-  // CLI generation
-  // WASM generation
-  // TypeScript generation
-  // Effect metadata generation
+  return collectGeneratedFiles(generateCpp(schema));
 }
 
 function printResult(result, check) {
